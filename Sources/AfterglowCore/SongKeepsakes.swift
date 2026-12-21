@@ -11,6 +11,7 @@ public enum RecordingIdentity {
 
 public struct SongAppearance: Codable, Equatable, Sendable {
   public var tint: String
+  public var overridesCollectionColor: Bool?
   public var opacity: Double
   public var marker: String
   public var emoji: String
@@ -18,12 +19,16 @@ public struct SongAppearance: Codable, Equatable, Sendable {
   public var motion: Bool
   public var estimatedWords: Bool
   public var wallpaper: Data?
+  public var lyricLayout: String?
   public var clockAppearance: ClockAppearance?
   public init(tint: String, opacity: Double, marker: String, emoji: String, clock: Bool,
-              motion: Bool, estimatedWords: Bool, wallpaper: Data?, clockAppearance: ClockAppearance? = nil) {
+              motion: Bool, estimatedWords: Bool, wallpaper: Data?, clockAppearance: ClockAppearance? = nil,
+              lyricLayout: String? = nil, overridesCollectionColor: Bool? = nil) {
     self.tint = tint; self.opacity = min(1, max(0, opacity)); self.marker = marker
     self.emoji = String(emoji.prefix(1)); self.clock = clock; self.motion = motion
     self.estimatedWords = estimatedWords; self.wallpaper = wallpaper
+    self.overridesCollectionColor = overridesCollectionColor
+    self.lyricLayout = lyricLayout
     self.clockAppearance = clockAppearance
   }
 }

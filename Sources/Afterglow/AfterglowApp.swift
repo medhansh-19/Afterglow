@@ -32,8 +32,8 @@ struct AfterglowApp: App {
     .defaultSize(width: 1120, height: 740)
     .windowStyle(.hiddenTitleBar)
     .commands {
-      CommandGroup(replacing: .newItem) {}
       CommandGroup(after: .appInfo) { UpdateMenu(updates: updates) }
+      CommandGroup(replacing: .newItem) {}
       CommandMenu("Controls") {
         AfterglowMenu(model: model, beats: beats, desktop: desktop, shortcut: shortcut, desktopShortcut: desktopShortcut, beatShortcut: beatShortcut, appearanceShortcut: appearanceShortcut, screenshotCompanion: screenshotCompanion, panels: panels, includeQuit: false)
       }
@@ -61,9 +61,8 @@ struct AfterglowApp: App {
       }
     }
     MenuBarExtra("Afterglow", systemImage: "waveform.path") {
-      AfterglowMenu(model: model, beats: beats, desktop: desktop, shortcut: shortcut, desktopShortcut: desktopShortcut, beatShortcut: beatShortcut, appearanceShortcut: appearanceShortcut, screenshotCompanion: screenshotCompanion, panels: panels)
-      Divider()
       UpdateMenu(updates: updates)
+      AfterglowMenu(model: model, beats: beats, desktop: desktop, shortcut: shortcut, desktopShortcut: desktopShortcut, beatShortcut: beatShortcut, appearanceShortcut: appearanceShortcut, screenshotCompanion: screenshotCompanion, panels: panels)
     }
   }
 }

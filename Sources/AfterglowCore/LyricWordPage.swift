@@ -2,6 +2,7 @@ import Foundation
 
 /// A bounded constellation that follows the media clock without dropping any words.
 public struct LyricWordPage: Equatable, Sendable {
+    public static let defaultPageSize = 24
     public let words: [String]
     public let range: Range<Int>
     public let activeIndex: Int?
@@ -39,6 +40,12 @@ public struct LyricWordPage: Equatable, Sendable {
         private let tokens: [String]
         private let cumulativeWeights: [Double]
         private let groups: [Int: Range<Int>]
+
+        public var wordCount: Int { tokens.count }
+
+        public func words(in range: Range<Int>) -> [String] {
+            Array(tokens[range.clamped(to: tokens.indices)])
+        }
 
         public init(line: LyricLine) {
             self.line = line
@@ -84,7 +91,7 @@ public struct LyricWordPage: Equatable, Sendable {
         }
 
         public func resolve(at position: Double, nextLineTime: Double,
-                            estimated: Bool, pageSize: Int = 24) -> LyricWordPage {
+                            estimated: Bool, pageSize: Int = LyricWordPage.defaultPageSize) -> LyricWordPage {
             guard !tokens.isEmpty else { return .init(words: [], range: 0..<0, activeIndex: nil) }
             let capacity = max(1, pageSize)
             let end = min(nextLineTime, line.end ?? nextLineTime)
@@ -113,13 +120,13 @@ public struct LyricWordPage: Equatable, Sendable {
             }
             let start = (min(tokens.count - 1, max(0, anchor)) / capacity) * capacity
             let range = start..<min(tokens.count, start + capacity)
-            return .init(words: Array(tokens[range]), range: range,
+            return .init(words: words(in: range), range: range,
                 activeIndex: active.flatMap { range.contains($0) ? $0 - start : nil })
         }
     }
 
     public static func resolve(line: LyricLine, at position: Double, nextLineTime: Double,
-                               estimated: Bool, pageSize: Int = 24) -> LyricWordPage {
+                               estimated: Bool, pageSize: Int = LyricWordPage.defaultPageSize) -> LyricWordPage {
         Prepared(line: line).resolve(at: position, nextLineTime: nextLineTime,
             estimated: estimated, pageSize: pageSize)
     }

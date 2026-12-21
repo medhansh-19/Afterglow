@@ -11,8 +11,9 @@ struct DisplayView: View {
   @AppStorage("afterglow.clock") private var showClock = true
   @AppStorage("afterglow.clockStyle") private var clockStyle = "Minimal"
   @AppStorage("afterglow.clockSize") private var clockSize = 1.0
+  @AppStorage(LyricLayoutMode.key) private var layoutMode = LyricLayoutMode.classic
   @AppStorage("afterglow.motion") private var motion = true
-  @AppStorage("afterglow.estimatedWords") private var estimatedWords = true
+  @AppStorage(WordTimingPreferences.key) private var estimatedWords = WordTimingPreferences.defaultEstimate
   @ObservedObject private var collections = SongCollections.shared
   @AppStorage("afterglow.chorusMemory") private var chorusMemory = true
   @State private var showDock = false
@@ -28,10 +29,13 @@ struct DisplayView: View {
   @ObservedObject var panels: DisplayPanels
   @ObservedObject var appearance: WallpaperAppearance
   @AppStorage("afterglow.backgroundOpacity") private var backgroundOpacity = 0.15
+  @AppStorage(BeatWavePreferences.sizeKey)
+  private var waveSize = BeatWavePreferences.defaultSize
   @AppStorage("afterglow.marker") private var markerName = LyricMarker.diamond.rawValue
   @AppStorage("afterglow.markerEmoji") private var markerEmoji = "✨"
   private var colorSelection: Binding<String> {
-    collections.colorSelection(for: model.track, fallback: $tintName)
+    appearance.colorSelection(for: model.track, collectionColor: collections.library.color(for: model.track),
+      fallback: $tintName)
   }
   private var tint: Color {
     let name = colorSelection.wrappedValue
@@ -53,11 +57,13 @@ struct DisplayView: View {
             WelcomeView(error: model.error, connect: model.connect, demo: model.demo)
           } else {
           WallpaperBackground(image: appearance.image, opacity: backgroundOpacity).ignoresSafeArea()
+          if !desktop.isQuiet {
           GlowFrame(
             tint: tint, active: model.playing && rendering,
             energy: beats.running ? beats.frame.level : 0,
             pulse: beats.running ? beats.frame.pulse : 0,
             reduceMotion: reduceMotion || !motion)
+          }
           VStack(spacing: 0) {
             header()
             Spacer(minLength: 8)
@@ -86,15 +92,13 @@ struct DisplayView: View {
         .environment(\.parentRenderTick, model.connected ? timeline.date : nil)
       }
     }
+    .background(Color.black.ignoresSafeArea())
+    .ignoresSafeArea(edges: desktop.isQuiet ? .all : [])
     .foregroundStyle(Theme.text)
     .tint(tint)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.65), value: tint)
     .onAppear {
       updateActivity()
-      if !UserDefaults.standard.bool(forKey: "afterglow.v2121.wordProgressionRestored") {
-        estimatedWords = true
-        UserDefaults.standard.set(true, forKey: "afterglow.v2121.wordProgressionRestored")
-      }
       if !UserDefaults.standard.bool(forKey: "afterglow.v2.albumDefaultApplied") {
         tintName = Tint.album.rawValue
         UserDefaults.standard.set(true, forKey: "afterglow.v2.albumDefaultApplied")
@@ -105,7 +109,7 @@ struct DisplayView: View {
     .onChange(of: model.playing) { _, _ in updateActivity() }
     .onChange(of: beats.running) { _, _ in updateActivity() }
     .onChange(of: panels.presented) { _, panel in
-      if panel == nil { sheetActive = false }
+      if panel == nil || panel == .cards { sheetActive = false }
       updateActivity()
     }
     .onChange(of: desktop.isQuiet) { _, enabled in
@@ -117,15 +121,38 @@ struct DisplayView: View {
       }
     }
     .onChange(of: model.track, initial: true) { _, track in appearance.activateScene(for: track) }
-    .onChange(of: model.source) { _, _ in
-      beats.stop()
+    .onChange(of: model.source) { _, source in
+      beats.updateSource(source)
       showTiming = false
     }
     .onDisappear {
       model.setActivity(visible: false, awake: energy.isAwake, budget: energy.budget)
-      beats.stop()
+      beats.setActivity(active: false)
     }
-    .sheet(item: $panels.presented) { panel in
+    .background(AppearancePanel(isPresented: Binding(
+      get: { panels.presented == .wallpaper },
+      set: { if !$0, panels.presented == .wallpaper { panels.presented = nil } }
+    )) {
+      WallpaperSettings(appearance: appearance, model: model, beats: beats, source: model.source,
+        albumImage: model.albumImage, artworkStatus: model.artworkStatus, tint: tint, presented: $panels.presented)
+        .modifier(RenderSurfaceActivity { active in
+          guard panels.presented == .wallpaper else { return }
+          sheetActive = active
+          updateActivity()
+        })
+    })
+    .background(AppearancePanel(title: "Afterglow · Lyric Cards", size: LyricCardsView.panelSize,
+      isPresented: Binding(
+        get: { panels.presented == .cards },
+        set: { if !$0, panels.presented == .cards { panels.presented = nil } }
+      )
+    ) {
+      LyricCardsView(model: model, presented: $panels.presented, displayTint: tint)
+    })
+    .sheet(item: Binding(
+      get: { panels.presented?.usesAuxiliaryWindow == true ? nil : panels.presented },
+      set: { if panels.presented?.usesAuxiliaryWindow != true { panels.presented = $0 } }
+    )) { panel in
       Group {
       switch panel {
       case .collections: SongCollectionsView(model: model, presented: $panels.presented)
@@ -133,8 +160,7 @@ struct DisplayView: View {
       case .timing: timingControls
       case .beats: beatControls
       case .clock: ClockSettings(lyricColor: tint)
-      case .cards: LyricCardsView(model: model, presented: $panels.presented)
-      case .wallpaper: WallpaperSettings(appearance: appearance, model: model, beats: beats, source: model.source, albumImage: model.albumImage, artworkStatus: model.artworkStatus, tint: tint, presented: $panels.presented)
+      case .cards, .wallpaper: EmptyView()
       }
       }.modifier(RenderSurfaceActivity { active in
         guard panels.presented == panel else { return }
@@ -254,7 +280,12 @@ struct DisplayView: View {
 
   private func performance(position: Double, size: CGSize) -> some View {
     let clockHeight = showClock ? (clockStyle == "Minimal" ? 52.0 : 104.0) * min(1.4, max(0.7, clockSize)) : 52
-    let graphHeight = max(180, min(440, size.height * 0.48 - max(0, clockHeight - 52)))
+    let graphHeight = layoutMode == .random
+      ? max(180, min(660, size.height * 0.62 - max(0, clockHeight - 52),
+          size.height - 350 - max(0, clockHeight - 52)))
+      : max(180, min(440, size.height * 0.48 - max(0, clockHeight - 52)))
+    let waveHeight = BeatWavePreferences.waveHeight(base: graphHeight,
+      available: size.height * 0.78, size: waveSize)
     return VStack(spacing: 16) {
       if !model.lines.isEmpty {
         let lyricPosition = position - model.timingDelay
@@ -263,23 +294,31 @@ struct DisplayView: View {
           tint: tint, reduceMotion: reduceMotion || !motion, estimatedWords: estimatedWords,
           beatFrame: beats.frame, liveBeats: beats.running,
           playing: model.playing && rendering,
-          waveWidth: size.width, marker: LyricMarker(rawValue: markerName) ?? .diamond,
-          markerEmoji: markerEmoji, chorusMemory: chorusMemory ? model.chorusMemory : nil
+          waveWidth: size.width, waveHeight: waveHeight,
+          marker: LyricMarker(rawValue: markerName) ?? .diamond,
+          markerEmoji: markerEmoji, patternOccurrences: model.patternOccurrences,
+          chorusMemory: chorusMemory ? model.chorusMemory : nil
         )
         .frame(
-          width: min(1000, size.width - max(64, size.width * 0.18)),
+          width: layoutMode == .random
+            ? max(1, size.width - max(64, size.width * 0.08))
+            : min(1000, size.width - max(64, size.width * 0.18)),
           height: graphHeight)
         .background(LyricMapCaptureAnchor(panels: panels, track: model.track))
         // Preserve the constellation's position without a repeated lyric caption.
         Color.clear.frame(height: 38).accessibilityHidden(true)
+      } else if model.lyricDocument?.instrumental == true {
+        Color.clear.frame(width: size.width, height: graphHeight + 54)
+          .overlay {
+            InstrumentalView(
+              frame: beats.frame, live: beats.running, playing: model.playing && rendering,
+              tint: tint, reduceMotion: reduceMotion || !motion
+            )
+            .frame(width: size.width, height: BeatWavePreferences.waveHeight(base: graphHeight + 54,
+              available: size.height * 0.78, size: waveSize))
+          }
       } else {
-        // The same audio-reactive visualizer stays on screen while lyrics are
-        // loading, unavailable, or genuinely instrumental, in every display mode.
-        InstrumentalView(
-          frame: beats.frame, live: beats.running, playing: model.playing && rendering,
-          tint: tint, reduceMotion: reduceMotion || !motion
-        )
-        .frame(width: size.width, height: graphHeight + 54)
+        Color.clear.frame(height: graphHeight + 54)
       }
     }
     .frame(maxWidth: .infinity)
@@ -482,7 +521,7 @@ struct DisplayView: View {
       )
       .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       Text(
-        "Your lyric words and connecting graph stay unchanged. Album-colored curves appear only in timed instrumental gaps or tracks marked instrumental. With audio sync off they move at an ambient pace. Pausing freezes the visualizer."
+        "Album-colored curves appear before the first timed lyric, in instrumental gaps, and on tracks marked instrumental. With audio sync off they move at an ambient pace. Pausing freezes the visualizer."
       )
       .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       if model.source == nil {

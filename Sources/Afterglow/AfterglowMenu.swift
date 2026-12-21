@@ -1,3 +1,4 @@
+import AfterglowCore
 import AppKit
 import SwiftUI
 
@@ -15,7 +16,7 @@ struct AfterglowMenu: View {
   @Environment(\.openWindow) private var openWindow
   @AppStorage("afterglow.clock") private var showClock = true
   @AppStorage("afterglow.motion") private var motion = true
-  @AppStorage("afterglow.estimatedWords") private var estimatedWords = true
+  @AppStorage(WordTimingPreferences.key) private var estimatedWords = WordTimingPreferences.defaultEstimate
   @AppStorage("afterglow.chorusMemory") private var chorusMemory = true
   @AppStorage("afterglow.tint") private var tintName = Tint.album.rawValue
 
@@ -99,7 +100,7 @@ struct AfterglowMenu: View {
     }
     Menu("Lyric Timing") {
       Button("Timing Settings…") { present(.timing) }
-      Toggle("Word-by-Word Progression", isOn: $estimatedWords)
+      Toggle("Estimate Missing Word Timings", isOn: $estimatedWords)
       Text(model.timingDescription)
       Text(String(format: "Adjustment: %+.2f s", model.timingDelay))
       Button("Lyrics Earlier (0.1 s)") { model.setTimingDelay(model.timingDelay - 0.1) }
@@ -131,6 +132,11 @@ struct AfterglowMenu: View {
   }
 
   private func present(_ panel: DisplayPanels.Panel) {
+    if panel.usesAuxiliaryWindow {
+      if desktop.window == nil { openWindow(id: "display") }
+      panels.presented = panel
+      return
+    }
     if desktop.isEnabled { desktop.restore() }
     openWindow(id: "display")
     NSApp.activate(ignoringOtherApps: true)

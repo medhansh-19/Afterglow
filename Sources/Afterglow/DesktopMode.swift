@@ -29,6 +29,7 @@ final class DesktopMode: ObservableObject {
   func attach(_ window: NSWindow) {
     guard self.window !== window else { return }
     self.window = window
+    window.backgroundColor = .black
     observers.forEach(NotificationCenter.default.removeObserver)
     observers = []
     observe(NSWindow.didExitFullScreenNotification, object: window) { mode in

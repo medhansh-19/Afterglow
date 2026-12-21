@@ -58,17 +58,6 @@ final class SongCollections: ObservableObject {
       $0.setMembership(included, track: track, collectionID: collection.id)
     }
   }
-  /// Playback and color editors must resolve the same scope. Editing an active
-  /// collection changes that collection; songs without one keep using their default/scene.
-  func colorSelection(for track: Track?, fallback: Binding<String>) -> Binding<String> {
-    Binding(get: { self.library.color(for: track) ?? fallback.wrappedValue }, set: { value in
-      if let track, let collection = self.library.colorCollection(for: track), collection.lyricColor != nil {
-        self.setColor(value, for: collection.id)
-      } else {
-        fallback.wrappedValue = value
-      }
-    })
-  }
   func setColor(_ color: String?, for id: UUID) {
     update("Collection lyric color saved.") { library in
       guard let index = library.collections.firstIndex(where: { $0.id == id }) else { return }
@@ -86,7 +75,7 @@ struct SongCollectionsView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @AppStorage("afterglow.tint") private var tintName = Tint.album.rawValue
   @AppStorage("afterglow.motion") private var motion = true
-  @AppStorage("afterglow.estimatedWords") private var estimatedWords = true
+  @AppStorage(WordTimingPreferences.key) private var estimatedWords = WordTimingPreferences.defaultEstimate
   @AppStorage("afterglow.chorusMemory") private var chorusMemory = true
   @State private var selectedID: UUID?
   @State private var deleting: SongCollection?
@@ -261,7 +250,8 @@ struct SongCollectionsView: View {
           Constellation(lines: model.lines, position: model.position() - model.timingDelay,
             duration: track.duration, tint: previewColor, reduceMotion: reduceMotion || !motion,
             estimatedWords: estimatedWords, beatFrame: .silent, liveBeats: false,
-            playing: model.playing, chorusMemory: chorusMemory ? model.chorusMemory : nil)
+            playing: model.playing, patternOccurrences: model.patternOccurrences,
+            chorusMemory: chorusMemory ? model.chorusMemory : nil)
             .frame(width: 640, height: 300)
             .scaleEffect(0.35, anchor: .topLeading)
             .frame(width: 224, height: 105, alignment: .topLeading)

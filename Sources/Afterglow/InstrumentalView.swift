@@ -1,6 +1,18 @@
 import AfterglowCore
 import SwiftUI
 
+enum BeatWavePreferences {
+  static let sizeKey = "afterglow.beatWaveSize"
+  static let defaultSize = 1.0
+  static let sizeRange = 0.5...2.0
+
+  static func waveHeight(base: Double, available: Double, size: Double) -> Double {
+    let scale = size.isFinite ? min(sizeRange.upperBound, max(sizeRange.lowerBound, size)) : defaultSize
+    if scale <= defaultSize { return base * scale }
+    return base + max(0, available - base) * (scale - defaultSize)
+  }
+}
+
 /// Instrumental-only flowing curves in tonal shades of the album accent.
 struct InstrumentalView: View {
   let frame: BeatFrame

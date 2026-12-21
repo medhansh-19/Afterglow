@@ -4,6 +4,7 @@ import Foundation
 public struct LyricScene: Sendable {
     public let lineIndex: Int?
     public let waveOpacity: Double
+    private static let briefGapDuration: Double = 0.7
     public static func isVocal(_ line: LyricLine) -> Bool {
         let value = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !value.contains(where: { $0.isLetter || $0.isNumber }) { return false }
@@ -33,6 +34,8 @@ public struct LyricScene: Sendable {
             return .init(lineIndex: index, waveOpacity: 0)
         }
         let next = lines.indices.first { lines[$0].time > position && isVocal(lines[$0]) }
+        // A known first vocal establishes an intro even without an instrumental marker.
+        guard index != nil || next != nil else { return .init(lineIndex: nil, waveOpacity: 0) }
         let stop = min(duration, next.map { lines[$0].time } ?? duration)
         var start = index.map { isVocal(lines[$0]) ? displayEnd(for: $0, lines: lines, duration: duration) : lines[$0].time } ?? 0
         var previous: Int?
@@ -48,7 +51,7 @@ public struct LyricScene: Sendable {
             }
         }
         // Breaths/rounding gaps are not instrumental scenes. Keep the prior text, no active word.
-        if stop - start < 0.7 { return .init(lineIndex: previous, waveOpacity: 0) }
+        if stop - start < briefGapDuration { return .init(lineIndex: previous, waveOpacity: 0) }
         func smooth(_ value: Double) -> Double {
             let x = min(1, max(0, value))
             return x * x * (3 - 2 * x)

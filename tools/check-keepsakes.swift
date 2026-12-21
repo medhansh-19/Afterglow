@@ -49,25 +49,19 @@ import SwiftUI
     for (name, text) in [("normal", "When the night turns quiet\nI can hear the stars again"),
                          ("maximum", String(repeating: "夜空 shines ✨ softly in the dark — ", count: 8).prefix(280).description)] {
       let excerpt = SavedLyricExcerpt(track: Track(title: "A song with a long title that wraps across two lines", artist: "Artist · アーティスト", album: "The album under a midnight sky", duration: 200), text: text, color: GlowColor(red: 0.3, green: 0.8, blue: 0.7))
-      let renderer = ImageRenderer(content: LyricCardArtwork(excerpt: excerpt)); renderer.scale = 2
-      let cg = renderer.cgImage!
-      precondition(cg.width == 1080 && cg.height == 1350)
-      let data = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])!
-      try data.write(to: output.appendingPathComponent("lyric-card-\(name).png"))
+      var images: [Data] = []
+      for style in [LyricCardStyle.text, .graph] {
+        let renderer = ImageRenderer(content: LyricCardArtwork(excerpt: excerpt, style: style))
+        renderer.scale = 2
+        let cg = renderer.cgImage!
+        precondition(cg.width == 1080 && cg.height == 1350)
+        let data = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])!
+        images.append(data)
+        let suffix = style == .graph ? "-graph" : ""
+        try data.write(to: output.appendingPathComponent("lyric-card-\(name)\(suffix).png"))
+      }
+      precondition(images[0] != images[1], "Graph and text cards render distinct artwork")
     }
     print("PASS scene restoration, persistence, crash recovery, removal and 1080×1350 card rendering")
-  }
-}
-
-// Match the existing graph marker without compiling the animated graph for this isolated check.
-struct Diamond: Shape {
-  func path(in rect: CGRect) -> Path {
-    Path { p in
-      p.move(to: CGPoint(x: rect.midX, y: rect.minY))
-      p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-      p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
-      p.addLine(to: CGPoint(x: rect.minX, y: rect.midY))
-      p.closeSubpath()
-    }
   }
 }

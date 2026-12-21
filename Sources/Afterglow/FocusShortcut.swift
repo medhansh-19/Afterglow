@@ -165,10 +165,7 @@ struct FocusShortcutSetup: ViewModifier {
         Task { await beats.start(source: source) }
       }
       appearanceShortcut.configure {
-        if desktop.isEnabled { desktop.restore() }
-        openWindow(id: "display")
-        NSApp.activate(ignoringOtherApps: true)
-        desktop.window?.makeKeyAndOrderFront(nil)
+        if desktop.window == nil { openWindow(id: "display") }
         panels.presented = .wallpaper
       }
       delegate.reopen = {

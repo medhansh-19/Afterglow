@@ -1,80 +1,123 @@
 # Afterglow
 
-A native macOS music display with synchronized lyrics, album-colored glow and flowing audio-reactive visuals.
+**A desktop lyric visualizer and live wallpaper for macOS and Windows, with a Linux preview.**
 
-## Why I made this
+Follow Spotify or Apple Music playback on macOS and Windows as synchronized lyrics form a graph. During instrumental breaks, the graph gives way to flowing waves lit by colors from the album artwork.
 
-I'm Medhansh, and I listen to a lot of music. My Spotify listening time easily reaches 10,000 minutes a month. That's probably not always a good thing, but I love my music.
+[**Download for macOS**][mac-release] · [**Download for Windows**][windows-release] · [Linux preview][linux-release] · [**Try the browser demo**][demo] · [All releases][releases] · [Changelog](CHANGELOG.md)
 
-Music is my hobby, and the lyrics are a huge part of it. I pay attention to what the artist is saying, how they say it, and that one line I end up replaying the whole song for. The beat gets me into a song; the words give me a reason to stay.
+## Features
 
-So Spotify's lyrics screen always felt a little boring to me. I wanted something that gave those words more presence. Music videos can be great, but sometimes I love a song and just don't like its video. Sometimes I just want to listen and let the lyrics do their thing.
+| | |
+| --- | --- |
+| **Word-by-word lyrics** | Afterglow looks for lyrics that match the recording and uses supplied word timestamps when available. It can estimate word progression from line timings. |
+| **Lyric constellations** | Words form a graph in song order, and repeated choruses can return to their original arrangement. The current macOS source build offers Classic, Random, and Constellation. |
+| **Window, Focus Mode, or live wallpaper** | Keep lyrics in a window, switch to a dedicated listening view, or put them on your desktop. |
+| **Album colors and Beat Sync** | Pull colors from the cover art, choose your own, or let instrumental waves react to the music with optional Beat Sync. |
+| **Scenes, collections, and lyric cards** | Save a look for a specific recording, organize songs into collections, or export a favorite lyric as an image. |
 
-Afterglow started as a lyrics app. Somewhere along the way, it became a live wallpaper for my Mac. Now the words, the album colors and the movement can live right on my desktop while the music plays. That evolution wasn't the original plan, but it feels right for a project I started because I wanted to use it myself.
+## Install and connect
 
-## What it does
+### macOS
 
-- Connect Spotify or Apple Music.
-- View lyrics in a window, Focus Mode or as a desktop wallpaper.
-- Match colors to album artwork and adjust lyric timing.
-- Use LRCLIB, with optional Karalyr, NetEase and lyrics.ovh backups, or import your own lyrics.
+The Mac release supports **macOS 14 or later** on Apple Silicon and Intel. To use all three lyric layouts, build the current Mac app from source.
 
-## A lot of this started out loud
+1. Download `Afterglow.zip` from the [macOS release][mac-release], unzip it, and move `Afterglow.app` into **Applications**. The release notes describe the manual trust step for the locally signed build.
+2. Start a song in the Spotify or Apple Music desktop app.
+3. Open Afterglow, choose **Connect Spotify** or **Connect Apple Music**, and grant **Automation** access when macOS prompts you.
 
-I use Wispr Flow a lot. Most of my longer prompts to Codex are spoken through it: the ideas, the explanations of what feels off, and the changes I want to try next.
+### Windows
 
-When I have a picture in my head of how a lyric should feel on screen, I can talk through the whole thought while it's fresh. I don't have to shorten it because I'm tired of typing. Flow has become a regular part of how I build, and Afterglow is one of the things I've been building with it.
+The Windows preview targets **Windows 11 x64** and uses **Microsoft Edge WebView2**. The installer can download WebView2 if needed and bundles the lyric engine and its runtime.
 
-## Get started
+1. Run `Afterglow_0.2.4_x64-setup.exe` from the [Windows release][windows-release].
+2. Start a song in Spotify, Apple Music for Windows, or another player that publishes a Windows media session.
+3. Open **Controls → Player** in Afterglow and select the session. Seeking and playback controls depend on what the player exposes to Windows.
 
-Requires macOS 14+ and Swift 6 / Apple Command Line Tools.
+Use **Focus Mode** for a full-screen listening view or **Desktop Mode** for a click-through wallpaper behind Explorer's desktop icons. The system tray can reopen Controls and offers **Check for Updates…**. Use **Save screenshot** to export the current display.
+
+### Linux preview
+
+The [Linux release][linux-release] provides a Debian package and AppImage for **Ubuntu 24.04 x86_64** or a compatible system. Select Spotify or another MPRIS-compatible player in **Controls → Player**.
+
+## Keyboard shortcuts
+
+| Action | macOS | Windows |
+| --- | --- | --- |
+| Open Controls | <kbd>⌘ K</kbd> | <kbd>Ctrl</kbd> + <kbd>K</kbd> |
+| Toggle Focus Mode | <kbd>⇧ ⌘ F</kbd> | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> |
+| Toggle Desktop Mode | <kbd>⇧ ⌘ D</kbd> | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> |
+| Open Appearance | <kbd>⇧ ⌘ A</kbd> | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>A</kbd> |
+| Beat Sync | <kbd>⇧ ⌘ B</kbd> toggles Beat Sync | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> opens Beat Sync settings |
+
+Manage global shortcuts in **Controls → Keyboard Shortcuts** on macOS or **Controls → Help** on Windows.
+
+<details>
+<summary>Save a scene, curate songs, or export a lyric on macOS</summary>
+
+- In **Appearance & Wallpaper**, choose a backdrop, glow, and markers, then select **Save Scene for This Song**. Afterglow restores the scene when that recording plays again.
+- In **Controls → Collections & Saved Songs**, save the current recording to Liked, Favorites, or a custom collection. You can set a lyric color for a collection or choose a separate color for an individual song.
+- In **Lyric Cards**, select up to six lines and 280 characters, then choose **Export PNG** or **Copy Image**. Cards export at 1080 × 1350 and retain the song and colors from the saved excerpt.
+- Use **Capture & Share Lyric Map** to export the graph currently on screen. To automatically offer a lyric map after a macOS screenshot, enable **Offer Lyric Map After Screenshots** under **Keyboard Shortcuts** and grant **Input Monitoring**. The exported preview contains the lyric graph and track details.
+
+</details>
+
+## Lyrics and privacy
+
+LRCLIB is the primary lyrics source. Manage the optional Karalyr, NetEase, and lyrics.ovh providers or import your own lyrics in **Lyric library**. Coverage varies by recording. Afterglow labels compatible fallback recordings and withholds synchronized lyrics when the match is uncertain. lyrics.ovh supplies untimed text.
+
+Track metadata is sent to enabled lyric services. Preferences, saved scenes, and collections stay on your device. Beat Sync analyzes audio locally, without microphone capture, recordings, or audio uploads. On macOS, Beat Sync requires **Screen & System Audio Recording** permission. On Windows, it uses process loopback to capture audio from the selected player's process tree. Choose the audio process in Beat Sync settings if it can't be selected automatically.
+
+## Build from source
+
+### macOS
+
+The Swift package requires **macOS 14+** and a **Swift 6 toolchain** from Xcode or Apple's Command Line Tools. From the repository root, build and install the Mac app:
 
 ```sh
-swift run CoreChecks
 zsh build.sh install
 open /Applications/Afterglow.app
 ```
 
-The installer requires `/Applications/Afterglow.app` to be absent. To build a ZIP without installing, run `zsh build.sh`; the result is `build/Afterglow.zip`. Builds are locally signed, not notarized.
+If Afterglow is already installed, quit it and move the existing app aside before running the installer. To create `build/Afterglow.zip` without installing, run `zsh build.sh`.
 
-Local builds reuse a private signing certificate stored in `~/Library/Application Support/Afterglow/Signing` so macOS permissions survive rebuilds. The first build creates a local keychain and trusts its certificate for code signing only; macOS may ask you to authenticate. Keep that folder private and preserve it across updates. Set `AFTERGLOW_SIGNING_IDENTITY` to use your own signing certificate instead.
+<details>
+<summary>Local signing and permissions</summary>
 
-When moving from an older ad hoc build, remove the old Afterglow entry from Screen & System Audio Recording, add `/Applications/Afterglow.app`, enable access, and reopen Afterglow once.
+The first build creates a local keychain and trusts its certificate for code signing. macOS may prompt you to authenticate. Keep `~/Library/Application Support/Afterglow/Signing` private and preserve it across rebuilds so macOS can recognize the app. Set `AFTERGLOW_SIGNING_IDENTITY` to use your own signing certificate.
 
-Start music, open Afterglow and connect your player. Grant Automation permission when prompted. Open controls with **⌘K**, toggle Focus with **⇧⌘F**, Desktop view with **⇧⌘D**, or Beat Sync with **⇧⌘B**. Global shortcuts can be disabled in Controls → Keyboard Shortcuts.
+If you are upgrading from an older ad hoc build, remove the old Afterglow entry from **Screen & System Audio Recording**, add `/Applications/Afterglow.app`, enable access, and reopen Afterglow.
 
-## Linux development preview
+</details>
 
-A Linux port is being developed alongside the native Mac app in [`linux/`](linux/README.md). It uses Tauri/WebKitGTK, MPRIS player integration and selected-player audio capture, with the same Swift lyric engine as macOS. Linux builds and packages run through the **Linux preview** GitHub Actions workflow.
+Run the shared lyric, playback, and rendering checks with:
 
-This is a development preview, not a full-parity release. Desktop wallpaper, global shortcuts, capture/share behavior and player compatibility require desktop-specific validation. See the [feature and release checklist](linux/PARITY.md) before distributing it as a stable Linux version.
+```sh
+swift run CoreChecks
+```
 
-## Windows development preview
+For playback changes, also check the native Mac app with word-timed and line-timed recordings. Verify word highlights and wave transitions in all three layouts, including after a seek or track change. For Beat Sync changes, check audio-reactive waves with a connected player.
 
-The [Windows port](windows/README.md) targets Windows 11 x64, sharing the Linux port's Tauri interface and the Mac app's Swift lyric engine. Windows adapters use media sessions, process-only audio capture and Explorer desktop integration. The **Windows preview** workflow builds a setup executable with its bundled lyric runtime.
+### Windows
 
-See the [Windows feature audit](windows/PARITY.md) and [validation report](windows/VALIDATION.md) for the remaining differences and hardware checks. This is a development preview, not a claim of complete Mac parity.
+The Windows app shares the Tauri interface with Linux and bundles a Windows build of the Swift lyric engine used on macOS. The Windows-specific Rust adapters handle media sessions, process audio capture, and Explorer wallpaper windows.
 
-## Lyrics & privacy
+Build on Windows from the release source. See the [Windows build guide][windows-build] for toolchain setup and packaging commands, and the [validation notes][windows-validation] for native tests and hardware coverage.
 
-Fallback sources run automatically. For small duration differences, Afterglow selects the closest compatible timed recording and labels it; timing may differ slightly. Synced coverage varies; lyrics.ovh provides untimed text only. Manage backups and imports in **Lyric library**. Track metadata goes to enabled lyric services; caches and preferences stay on your Mac.
+## Why I made it
 
-Beat sync is optional and requires Screen & System Audio Recording permission. Selected-player audio is analyzed locally, without microphone capture, recordings or audio uploads.
+I'm Medhansh, and I listen to a lot of music. The beat gets me into a song. The words give me a reason to stay. I started Afterglow because I wanted those words to have more presence than they did on Spotify's lyrics screen. It began as a lyrics app and ended up on my desktop as a live wallpaper.
 
-[Development history](CHANGELOG.md) records the changes across releases.
+A lot of the project started out loud. I used Wispr Flow to talk through ideas with Codex, especially when I had a picture in my head of how a lyric should feel on screen.
 
-## Rights
+## License
 
-All rights reserved. No public permission to copy, modify or redistribute Afterglow is granted. See [LICENSE](LICENSE). Dependencies retain their [own licenses](THIRD_PARTY_NOTICES.md).
+Copyright © 2026 Medhansh Adhlakha. Afterglow is proprietary and all rights are reserved. Third-party dependencies retain their respective licenses. [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-## Scenes and lyric cards
-
-Open **Appearance & Wallpaper** from the Afterglow menu, choose your backdrop, glow, marker and visual preferences, then **Save Scene for This Song**. Saved scenes return automatically for that recording; songs without a scene use your default appearance. Use **Update Scene** to keep later changes or **Remove Scene** to return to defaults. Scenes and independent wallpaper copies stay on this Mac.
-
-Open **Lyric Cards** from the menu (or **Create a Lyric Card** in the library). Select up to six lines and 280 characters, then save the excerpt, **Export PNG** or **Copy Image**. Cards use the song’s album accent, falling back to Rose when unavailable, and export at 1080 × 1350. Saved excerpts retain their original song and colors even after playback changes.
-
-## In-app desktop updates
-
-Updater-enabled releases offer **Check for Updates…**, automatic-check preferences, signed downloads and installation/restart prompts on macOS, Windows and Linux. macOS uses Sparkle with signed appcasts and archives; Windows and Linux use the Tauri updater with version-bound signatures. Linux supports the existing Debian and AppImage packages. Mac release candidates can contain both Apple Silicon and Intel code (`AFTERGLOW_UNIVERSAL=1 zsh build.sh`).
-
-Existing installations need one manual upgrade to enable this flow. Public update feeds are promoted separately from builds; see [the update release guide](docs/UPDATES.md). macOS CI candidates remain ad-hoc signed and not notarized; configured Developer ID identities are supported by the packaging script.
+[mac-release]: https://github.com/medhansh-19/Afterglow/releases/tag/macos-v3.0.8
+[windows-release]: https://github.com/medhansh-19/Afterglow/releases/tag/windows-v0.2.4
+[windows-build]: https://github.com/medhansh-19/Afterglow/blob/windows-v0.2.4/windows/README.md#build-on-windows
+[windows-validation]: https://github.com/medhansh-19/Afterglow/blob/windows-v0.2.4/windows/VALIDATION.md
+[linux-release]: https://github.com/medhansh-19/Afterglow/releases/tag/linux-v0.2.0
+[releases]: https://github.com/medhansh-19/Afterglow/releases
+[demo]: https://afterglow-med.vercel.app/

@@ -7,8 +7,13 @@ import SwiftUI
 final class DisplayModel: ObservableObject {
   @Published private(set) var track: Track?
   @Published private(set) var lines: [LyricLine] = [] {
-    didSet { if lines != oldValue { chorusMemory = ChorusMemory(lines: lines) } }
+    didSet {
+      guard lines != oldValue else { return }
+      chorusMemory = ChorusMemory(lines: lines)
+      patternOccurrences = LyricPatternOccurrences(lines: lines)
+    }
   }
+  private(set) var patternOccurrences = LyricPatternOccurrences(lines: [])
   private(set) var chorusMemory = ChorusMemory(lines: [])
   @Published private(set) var source: PlayerSource?
   @Published private(set) var isDemo = false
@@ -42,6 +47,7 @@ final class DisplayModel: ObservableObject {
   private var energyObservation: AnyCancellable?
 
   init() {
+    WordTimingPreferences.prepare(UserDefaults.standard)
     let monitor = EnergyMonitor.shared
     // The menu-bar model survives closing the display window; sleep handling must too.
     energyObservation = monitor.$isAwake.combineLatest(monitor.$budget).sink { [weak self] awake, budget in
@@ -63,7 +69,7 @@ final class DisplayModel: ObservableObject {
     let count = lines.filter { !$0.text.isEmpty }.count
     let timed = lines.filter { !$0.words.isEmpty }.count
     let quality =
-      timed == count ? "Word timestamps" : timed > 0 ? "Word + line timestamps" : "Line timestamps"
+      timed == count ? "Word timestamps" : timed > 0 ? "Word + line timestamps" : "Line timestamps · no supplied word timings"
     if lyricDocument?.automaticMatch == true { return "Automatic closest version · " + quality }
     return lyricDocument?.manualMatch == true ? "Manual version · " + quality : quality
   }
@@ -395,7 +401,9 @@ final class DisplayModel: ObservableObject {
           let result = try await LyricsClient().fetch(
             target, allowPlainFallback: allowPlain,
             allowTimedFallback: UserDefaults.standard.object(forKey: "afterglow.timedFallback") as? Bool ?? true,
-            bypassCache: true)
+            bypassCache: true, onLineLyrics: { [weak self] document in
+              await self?.applyIntermediateLyrics(document, target: target, ticket: ticket)
+            })
           guard let self, !Task.isCancelled, self.generation == ticket, self.track == target else {
             return
           }
@@ -417,6 +425,13 @@ final class DisplayModel: ObservableObject {
         self.message = "Synced lyric sources are unavailable. Retry or import a timed lyric file."
       }
     }
+  }
+
+  private func applyIntermediateLyrics(_ document: LyricDocument, target: Track, ticket: Int) {
+    guard !Task.isCancelled, generation == ticket, track == target else { return }
+    // Refreshing line timing must not downgrade already visible supplied word timing.
+    if lyricDocument?.wordTimingCoverage ?? 0 <= document.wordTimingCoverage { apply(document) }
+    loading = false
   }
 
   private func apply(_ input: LyricDocument) {

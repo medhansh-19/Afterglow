@@ -188,6 +188,26 @@ actor FixtureTransport: LyricTransport {
     func calls() -> [URL] { urls }
 }
 func response(_ text: String, status: Int = 200) -> LyricHTTPResponse { .init(data: Data(text.utf8), status: status) }
+
+let wordPreferenceSuite = "AfterglowWordTimingTests." + UUID().uuidString
+let wordPreferences = UserDefaults(suiteName: wordPreferenceSuite)!
+wordPreferences.set(true, forKey: "afterglow.suppliedWordTimingDefaultApplied")
+wordPreferences.set(false, forKey: WordTimingPreferences.key)
+WordTimingPreferences.prepare(wordPreferences)
+expect(wordPreferences.bool(forKey: WordTimingPreferences.key), true,
+    "restore word-by-word highlighting after the supplied-timing-only migration")
+wordPreferences.set(false, forKey: WordTimingPreferences.key)
+WordTimingPreferences.prepare(wordPreferences)
+expect(wordPreferences.bool(forKey: WordTimingPreferences.key), false,
+    "explicitly disabled estimates survive subsequent launches")
+let lineOnly = LyricLine(time: 10, text: "I say so", end: 12)
+expect([10.1, 11.0, 11.8].map { position -> String? in
+    let page = LyricWordPage.resolve(line: lineOnly, at: position, nextLineTime: 13,
+                                     estimated: WordTimingPreferences.defaultEstimate)
+    return page.activeIndex.map { page.words[$0] }
+}, [String?("I"), "say", "so"], "a line-only lyric highlights every word in sequence by default")
+wordPreferences.removePersistentDomain(forName: wordPreferenceSuite)
+
 let testTrack = Track(title: "Song", artist: "Artist", album: "Deluxe", duration: 200)
 let timedRecord = #"{"trackName":"Song","artistName":"Artist","duration":200,"syncedLyrics":"[00:01]Example"}"#
 let relaxedTransport = FixtureTransport([response("", status: 404), response(timedRecord)])
@@ -197,7 +217,7 @@ expect(resolved?.timed, true, "alternate album lookup recovers timed lyrics")
 let relaxedCalls = await relaxedTransport.calls()
 expect(URLComponents(url: relaxedCalls[1], resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == "album_name" }, false, "second lookup omits mismatched album edition")
 _ = try await relaxedResolver.fetch(testTrack)
-expect(await relaxedTransport.calls().count, 2, "successful lyrics cache avoids repeated requests")
+expect(await relaxedTransport.calls().count, relaxedCalls.count, "successful lyrics cache avoids repeated requests after bounded word check")
 let fallback = FixtureTransport([response("", status: 503), response("", status: 503), response("", status: 503), response("", status: 404), response(#"{"lyrics":"Untimed example"}"#)])
 let fallbackResult = try await LyricsResolver(transport: fallback, cache: LyricCache()).fetch(testTrack)
 expect(fallbackResult?.source, .lyricsOVH, "service failure falls back to independent provider")
@@ -219,7 +239,7 @@ expect(ImportedLyrics.parse("[00:01]<00:01.00>Hidden tags", extension: "lrc") ==
 
 let recoveredSearch = FixtureTransport([response("", status: 503), response("[" + timedRecord + "]")])
 expect(try await LyricsResolver(transport: recoveredSearch, cache: LyricCache()).fetch(testTrack)?.timed, true, "search recovers timed lyrics after exact endpoint fails")
-expect(await recoveredSearch.calls().last?.path, "/api/search", "server error no longer skips search")
+expect(await recoveredSearch.calls().last(where: { $0.host == "lrclib.net" })?.path, "/api/search", "server error no longer skips search")
 let versionRecord = #"{"id":12,"trackName":"Song","artistName":"Artist","albumName":"Original album","duration":206,"syncedLyrics":"[00:01]Example"}"#
 let versions = FixtureTransport([response("", status: 404), response("", status: 404), response("[" + versionRecord + "]"), response("[]"), response("", status: 404), response(#"{"lyrics":"Plain text"}"#)])
 let versionResult = try await LyricsResolver(transport: versions, cache: LyricCache()).fetch(testTrack)
@@ -257,7 +277,7 @@ expect(await throttled.calls().filter { $0.host == "lrclib.net" }.count, 1, "rat
 let offlineTransport = FixtureTransport([])
 let offlineResult = try await LyricsResolver(transport: offlineTransport, cache: reloadedCache).fetch(testTrack)
 expect(offlineResult?.timed, true, "saved timed lyrics display without network")
-expect(await offlineTransport.calls().isEmpty, true, "relaunch cache avoids all network requests")
+expect(await offlineTransport.calls().allSatisfy { $0.host != "lrclib.net" }, true, "relaunch cache avoids repeated primary lookups while checking missing word timings")
 let legacy = try JSONDecoder().decode(LyricDocument.self, from: Data(#"{"lines":[],"plainText":"Original import","source":"local","instrumental":false}"#.utf8))
 expect(legacy.plainText, "Original import", "existing imported libraries survive schema update")
 if CommandLine.arguments.contains("--live-ophelia") {
@@ -319,6 +339,13 @@ expect(ambientWaves.pulse, 0, "ambient movement does not fabricate detected beat
 
 let sceneLines: [LyricLine] = [.init(time: 2, text: "First", end: 4), .init(time: 4.1, text: "Second", end: 6),
     .init(time: 6, text: ""), .init(time: 8, text: "Third", end: 10)]
+expect(LyricScene.resolve(lines: [], at: 2, duration: 12).waveOpacity, 0, "missing lyrics do not imply an instrumental")
+let unmarkedIntro: [LyricLine] = [.init(time: 5, text: "First lyric")]
+expect(LyricScene.resolve(lines: unmarkedIntro, at: 2, duration: 12).waveOpacity, 1, "unmarked timed intro shows waves")
+expect(LyricScene.resolve(lines: unmarkedIntro, at: 4.95, duration: 12).waveOpacity < 0.25, true, "intro waves fade before the first lyric")
+let firstVocal = LyricScene.resolve(lines: unmarkedIntro, at: 5, duration: 12)
+expect(firstVocal.lineIndex == 0 && firstVocal.waveOpacity == 0, true, "first lyric replaces the intro waves at its timestamp")
+expect(LyricScene.resolve(lines: [.init(time: 0, text: "[Instrumental]"), .init(time: 5, text: "First lyric")], at: 2, duration: 12).waveOpacity, 1, "explicit instrumental intro still shows waves")
 expect(LyricScene.resolve(lines: sceneLines, at: 4.05, duration: 12).lineIndex, 0, "tiny explicit-end gap keeps prior graph instead of flashing waves")
 expect(LyricScene.resolve(lines: sceneLines, at: 4.1, duration: 12).lineIndex, 1, "next lyric appears at its exact timestamp")
 expect(LyricScene.resolve(lines: sceneLines, at: 6, duration: 12).waveOpacity, 0, "instrumental fade begins without a flash")
@@ -332,6 +359,19 @@ expect(LyricScene.resolve(lines: sceneLines, at: 12, duration: 12).waveOpacity, 
 expect(LyricScene.resolve(lines: sceneLines, at: .nan, duration: 12).waveOpacity, 0, "invalid scene clock cannot create a transition")
 let tinyBlank: [LyricLine] = [.init(time: 0, text: "Before"), .init(time: 2, text: ""), .init(time: 2.2, text: "After")]
 expect(LyricScene.resolve(lines: tinyBlank, at: 2.1, duration: 4).lineIndex, 0, "brief blank LRC entries never trigger a wave flash")
+// Keep the prior lyric through short breaths and show waves in longer gaps.
+for (gap, showsWave) in [(0.6, false), (1.0, true), (1.5, true)] {
+    let rap: [LyricLine] = [.init(time: 0, text: "Fast verse", end: 2),
+        .init(time: 2.2, text: ""), .init(time: 2.4, text: "[Music]"),
+        .init(time: 2 + gap, text: "Next verse")]
+    for position in [2.05, 2.3, 2 + gap - 0.05] {
+        let scene = LyricScene.resolve(lines: rap, at: position, duration: 8)
+        expect(scene.lineIndex, showsWave ? nil : 0, "gap selects a waveform or holds the prior lyric across markers")
+        expect(scene.waveOpacity == 0, !showsWave, "longer pauses show the waveform")
+    }
+    expect(LyricScene.resolve(lines: rap, at: 2 + gap, duration: 8).lineIndex, 3,
+        "rap lyrics resume at the exact next timestamp")
+}
 let joinedBlank: [LyricLine] = [.init(time: 0, text: "Before", end: 2), .init(time: 2, text: ""), .init(time: 2.2, text: ""), .init(time: 4, text: "After")]
 expect(LyricScene.resolve(lines: joinedBlank, at: 2.21, duration: 5).waveOpacity, 1, "consecutive empty entries do not restart gap fades")
 var continuousWave = WaveDynamics()
@@ -377,6 +417,7 @@ if CommandLine.arguments.contains("--coverage") {
             _ = try await resolver.fetch(track)
             let row: [String: Any] = ["title": track.title, "artist": track.artist, "duration": track.duration,
                 "timed": document?.timed ?? false, "lines": document?.lines.count ?? 0,
+                "wordTimedLines": document?.lines.filter { !$0.words.isEmpty }.count ?? 0,
                 "alternatives": document?.alternatives?.count ?? 0, "source": document?.source.name ?? "none",
                 "seconds": seconds, "cachedSeconds": Date().timeIntervalSince(warm)]
             report.append(row)
@@ -467,6 +508,11 @@ let geometryError = mesh.ribbons.enumerated().flatMap { index, points in
 }.max() ?? 0
 expect(geometryError < 0.000001, true, "optimized wave preserves original geometry at each sample")
 let tip = mesh.point(at: 0.5, ribbon: 8)
+let tallerMesh = RibbonMesh.make(width: 1440, height: 880, phase: 9.25, bands: sampleBands,
+    energy: 0.4, pulse: 0.2, live: true, reducedMotion: false)
+let doubledTravel = 2 * (tip.y - 220)
+expect(abs(tallerMesh.point(at: 0.5, ribbon: 8).y - 440 - doubledTravel) < 0.000001, true,
+       "a taller wave canvas scales vertical travel for the same audio")
 expect(abs(tip.x - 720) < 0.000001 && abs(tip.y - mesh.ribbons[8][72].y) < 0.000001, true,
        "traveling highlights follow the rendered ribbon path")
 let badMesh = RibbonMesh.make(width: .infinity, height: .nan, phase: .infinity, bands: [.nan],
@@ -526,7 +572,8 @@ expect(try await LyricsResolver(transport: wrongBackup, cache: LyricCache()).fet
 let noBackups = FixtureTransport([])
 _ = try await LyricsResolver(transport: noBackups, cache: LyricCache()).fetch(testTrack, allowPlainFallback: false, allowTimedFallback: false)
 expect(await noBackups.calls().allSatisfy { $0.host == "lrclib.net" }, true, "both backups disabled sends metadata only to LRCLIB")
-let primaryOnly = FixtureTransport([response(timedRecord)])
+let primaryWordRecord = String(data: try JSONSerialization.data(withJSONObject: ["trackName": "Song", "artistName": "Artist", "duration": 200, "lyricsfile": yaml.components(separatedBy: "- text: 'A line")[0]]), encoding: .utf8)!
+let primaryOnly = FixtureTransport([response(primaryWordRecord)])
 _ = try await LyricsResolver(transport: primaryOnly, cache: LyricCache()).fetch(testTrack)
 expect(await primaryOnly.calls().count, 1, "primary success avoids every fallback")
 
@@ -650,6 +697,82 @@ expect(independentDocument?.source, .netease, "independent synced provider survi
 expect(independentDocument?.lines.map(\.time), [1, 3], "independent provider keeps supplied timestamps for the word graph")
 expect(independentDocument?.lines.allSatisfy { $0.words.isEmpty }, true, "line source never fabricates word timestamps")
 expect(await independentCache.read(testTrack, allowPlain: true, allowTimedFallback: false) == nil, true, "disabled synced backups exclude NetEase cache")
+// Regression: successful line-timed results must not prevent a supplied-word upgrade.
+actor IntermediateLyrics {
+    private var documents: [LyricDocument] = []
+    func append(_ document: LyricDocument) { documents.append(document) }
+    func count() -> Int { documents.count }
+    func first() -> LyricDocument? { documents.first }
+}
+let lineUpgradeProgress = IntermediateLyrics()
+let lineUpgradeCache = LyricCache()
+let lineUpgradeTransport = FixtureTransport([response(timedRecord), response(karalyrRecord)])
+let lineUpgrade = try await LyricsResolver(transport: lineUpgradeTransport, cache: lineUpgradeCache).fetch(testTrack,
+    onLineLyrics: { await lineUpgradeProgress.append($0) })
+expect(lineUpgrade?.source, .karalyr, "line-only primary upgrades to independent supplied word timestamps")
+expect(lineUpgrade?.wordTimingCoverage, 1, "upgrade supplies word timestamps for vocal lines")
+expect(await lineUpgradeProgress.first()?.source, .lrclib, "line lyrics are delivered before the word lookup finishes")
+expect(await lineUpgradeProgress.first()?.wordTimingCoverage, 0, "intermediate data keeps honest line-only timing")
+expect(await lineUpgradeCache.read(testTrack, allowPlain: true)?.source, .karalyr, "word upgrade replaces line-only cache")
+
+let cachedLineUpgradeCache = LyricCache()
+await cachedLineUpgradeCache.put(testTrack, LyricDocument(lines: [.init(time: 1, text: "Example")], source: .lrclib))
+let cachedLineUpgradeTransport = FixtureTransport([response(karalyrRecord)])
+expect(try await LyricsResolver(transport: cachedLineUpgradeTransport, cache: cachedLineUpgradeCache).fetch(testTrack)?.source,
+    .karalyr, "existing cached line timing can upgrade without refetching the primary")
+expect(await cachedLineUpgradeTransport.calls().first?.host, "www.karalyr.com", "cached line upgrade starts at the independent word source")
+
+let upgradeOutageCacheURL = cacheFolder.appendingPathComponent("word-check.json")
+let upgradeOutageCache = LyricCache(storageURL: upgradeOutageCacheURL)
+let upgradeOutage = FixtureTransport([response(timedRecord), response("", status: 503)])
+let upgradeOutageResolver = LyricsResolver(transport: upgradeOutage, cache: upgradeOutageCache)
+expect(try await upgradeOutageResolver.fetch(testTrack)?.lines.first?.text, "Example", "word provider outages preserve exact line lyrics")
+let upgradeOutageCalls = await upgradeOutage.calls().count
+_ = try await upgradeOutageResolver.fetch(testTrack)
+expect(await upgradeOutage.calls().count, upgradeOutageCalls, "failed word upgrades have a bounded retry cooldown")
+expect(await LyricCache(storageURL: upgradeOutageCacheURL).needsWordTimingCheck(testTrack), false,
+    "word check cooldown survives helper process restarts")
+
+let privateWordUpgrade = FixtureTransport([response(timedRecord)])
+expect(try await LyricsResolver(transport: privateWordUpgrade, cache: LyricCache()).fetch(testTrack,
+    allowTimedFallback: false)?.source, .lrclib, "disabled backups preserve primary line lyrics")
+expect(await privateWordUpgrade.calls().count, 1, "word upgrades honor backup privacy preferences")
+
+let nearWordRecord = karalyrRecord.replacingOccurrences(of: #""duration":200"#, with: #""duration":206"#)
+let nearWordUpgrade = FixtureTransport([response(timedRecord), response(nearWordRecord)],
+    netEaseReplies: [response(independentMetadata.replacingOccurrences(of: "200000", with: "206000"))])
+expect(try await LyricsResolver(transport: nearWordUpgrade, cache: LyricCache()).fetch(testTrack)?.source, .lrclib,
+    "a nearby edit's word timestamps never displace exact line timing")
+expect(await nearWordUpgrade.calls().contains { $0.path == "/api/song/lyric/v1" }, false,
+    "word upgrade rejects nearby NetEase recordings before downloading lyrics")
+
+let independentWordLyrics = #"{"code":200,"lrc":{"lyric":"[00:01]<00:01>Original <00:02>words\n[00:03]<00:03>Next <00:04>line"}}"#
+let independentWordUpgrade = FixtureTransport([response(timedRecord), response("", status: 404)],
+    netEaseReplies: [response(independentMetadata), response(independentWordLyrics)])
+expect(try await LyricsResolver(transport: independentWordUpgrade, cache: LyricCache()).fetch(testTrack)?.wordTimingCoverage,
+    1, "word upgrade continues to NetEase when Karalyr is missing")
+
+let independentLineUpgrade = FixtureTransport([response(timedRecord), response("", status: 404)],
+    netEaseReplies: [response(independentMetadata), response(independentLyrics)])
+expect(try await LyricsResolver(transport: independentLineUpgrade, cache: LyricCache()).fetch(testTrack)?.source, .lrclib,
+    "another provider's line-only data does not displace the original lyrics")
+
+actor CancelWordUpgrade: LyricTransport {
+    private var calls = 0
+    func get(_ url: URL) async throws -> LyricHTTPResponse {
+        calls += 1
+        if calls == 1 { return response(timedRecord) }
+        throw CancellationError()
+    }
+    func count() -> Int { calls }
+}
+let cancelledWordUpgrade = CancelWordUpgrade()
+var cancelledUpgrade = false
+do { _ = try await LyricsResolver(transport: cancelledWordUpgrade, cache: LyricCache()).fetch(testTrack) }
+catch is CancellationError { cancelledUpgrade = true }
+expect(cancelledUpgrade, true, "word upgrade cancellation propagates instead of returning old data")
+expect(await cancelledWordUpgrade.count(), 2, "cancelled word upgrades never start the next provider")
+
 let mismatchIndependent = FixtureTransport([], netEaseReplies: [response(independentMetadata.replacingOccurrences(of: "200000", with: "240000"))])
 _ = try await LyricsResolver(transport: mismatchIndependent, cache: LyricCache()).fetch(testTrack)
 expect(await mismatchIndependent.calls().contains { $0.path == "/api/song/lyric/v1" }, false, "wrong recording duration never fetches NetEase lyrics")
@@ -747,7 +870,7 @@ expect(await deliveryCache.read(testTrack, allowPlain: true)?.retrievedFromCache
 let directDelivery = FixtureTransport([response(timedRecord)])
 let freshDelivery = try await LyricsResolver(transport: directDelivery, cache: deliveryCache).fetch(testTrack, bypassCache: true)
 expect(freshDelivery?.retrievedFromCache, false, "fresh library lookup remains distinct from saved results")
-expect(await directDelivery.calls().count, 1, "live library lookup contacts provider even when a timed cache exists")
+expect(await directDelivery.calls().filter { $0.host == "lrclib.net" }.count, 1, "live library lookup contacts provider even when a timed cache exists")
 expect(await deliveryCache.read(testTrack, allowPlain: true)?.removingCredits().retrievedFromCache,
     true, "display cleanup preserves the delivery provenance")
 
@@ -801,16 +924,6 @@ expect(keepsakeStore.read([SavedLyricExcerpt].self, name: "excerpts"), [savedExc
 try keepsakeStore.remove(name: "scene")
 expect(keepsakeStore.read(SongAppearance.self, name: "scene"), nil, "scene removal persists")
 try FileManager.default.removeItem(at: keepsakeFolder)
-
-
-// The portable path must use the same unnormalised FFT convention as Accelerate.
-let portableImpulse = PortableFFT.forward([1, 0, 0, 0, 0, 0, 0, 0])
-expect(portableImpulse.0.allSatisfy { abs($0 - 1) < 0.00001 }, true, "portable FFT impulse spectrum")
-expect(portableImpulse.1.allSatisfy { abs($0) < 0.00001 }, true, "portable FFT impulse phase")
-let portableSine = PortableFFT.forward((0..<32).map { Float(sin(2 * Double.pi * 3 * Double($0) / 32)) })
-expect(abs(portableSine.1[3] + 16) < 0.0001, true, "portable FFT resolves known sine bin")
-expect(abs(portableSine.1[29] - 16) < 0.0001, true, "portable FFT conjugate bin")
-expect(PortableFFT.forward([1, 2, 3]).0.isEmpty, true, "portable FFT rejects non power-of-two input")
 
 let joinedSentences = LyricLine(time: 0, text: "anymore.Like this;then that", end: 8)
 expect(LyricWordPage.resolve(line: joinedSentences, at: 1, nextLineTime: 8, estimated: true).words,
@@ -919,5 +1032,13 @@ let boundaryLine = LyricLine(time: 1, text: boundaryTokens.joined(separator: " "
 expect(LyricWordPage.Prepared(line: boundaryLine).resolve(at: 3, nextLineTime: 9, estimated: true, pageSize: 1).words,
   ["one；"], "cached group weights preserve floating-point word boundary behavior")
 
+// The portable path must use the same unnormalised FFT convention as Accelerate.
+let portableImpulse = PortableFFT.forward([1, 0, 0, 0, 0, 0, 0, 0])
+expect(portableImpulse.0.allSatisfy { abs($0 - 1) < 0.00001 }, true, "portable FFT impulse spectrum")
+expect(portableImpulse.1.allSatisfy { abs($0) < 0.00001 }, true, "portable FFT impulse phase")
+let portableSine = PortableFFT.forward((0..<32).map { Float(sin(2 * Double.pi * 3 * Double($0) / 32)) })
+expect(abs(portableSine.1[3] + 16) < 0.0001, true, "portable FFT resolves known sine bin")
+expect(abs(portableSine.1[29] - 16) < 0.0001, true, "portable FFT conjugate bin")
+expect(PortableFFT.forward([1, 2, 3]).0.isEmpty, true, "portable FFT rejects non power-of-two input")
 
 print("ALL \(checks) CHECKS PASSED")

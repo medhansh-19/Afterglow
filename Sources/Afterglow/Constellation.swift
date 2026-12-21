@@ -12,9 +12,12 @@ struct Constellation: View {
   let liveBeats: Bool
   let playing: Bool
   var waveWidth: Double? = nil
+  var waveHeight: Double? = nil
   var marker: LyricMarker = .diamond
   var markerEmoji: String = "✨"
+  var patternOccurrences = LyricPatternOccurrences(lines: [])
   var chorusMemory: ChorusMemory? = nil
+  @AppStorage(LyricLayoutMode.key) private var layoutMode = LyricLayoutMode.classic
   @State private var pageCache = LyricPageCache()
 
   var body: some View {
@@ -36,7 +39,7 @@ struct Constellation: View {
         )
         .frame(
           width: max(geometry.size.width, waveWidth ?? geometry.size.width),
-          height: geometry.size.height
+          height: waveHeight ?? geometry.size.height
         )
         .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
         .opacity(reduceMotion ? (scene.waveOpacity > 0 ? 1 : 0) : scene.waveOpacity)
@@ -45,6 +48,10 @@ struct Constellation: View {
           LyricGraph(
             words: page.words, active: page.activeIndex, lineFocus: lineFocus, tint: tint,
             reduceMotion: reduceMotion, size: geometry.size, marker: marker, markerEmoji: markerEmoji,
+            mode: layoutMode, playing: layoutMode == .constellation && playing,
+            occurrence: patternOccurrences.ordinal(line: index ?? 0, pageStart: page.range.lowerBound),
+            songOpening: lines.first?.text ?? "",
+            pageIdentity: (index ?? 0) &* 31 &+ page.range.lowerBound,
             layoutSeed: chorusMemory?.layoutSeed(for: index ?? 0, pageStart: page.range.lowerBound)
           ).equatable().id(line.id)
         }
@@ -72,7 +79,7 @@ private final class LyricPageCache {
   }
 }
 
-private struct LyricGraph: View, Equatable {
+struct LyricGraph: View, Equatable {
   let words: [String]
   let active: Int?
   let lineFocus: Bool
@@ -81,43 +88,56 @@ private struct LyricGraph: View, Equatable {
   let size: CGSize
   let marker: LyricMarker
   let markerEmoji: String
+  let mode: LyricLayoutMode
+  let playing: Bool
+  let occurrence: Int
+  let songOpening: String
+  let pageIdentity: Int
   let layoutSeed: Int?
+  var fittedHeight: CGFloat?
+
   var body: some View {
-    let points = layout(count: words.count, size: size)
+    let points = fitVertically(graphPoints)
+    let activeSize = wordSize(true, width: size.width, count: words.count)
+    let restingSize = wordSize(false, width: size.width, count: words.count)
+    let fontScale = labelScale
     ZStack {
-      Canvas { context, _ in
-        context.addFilter(.shadow(color: tint.opacity(0.45), radius: 5))
-        for i in points.indices {
-          guard i > 0 else { continue }
-          var path = Path()
-          path.move(to: points[i - 1])
-          path.addLine(to: points[i])
-          context.stroke(
-            path, with: .color(tint.opacity(lineFocus || i <= (active ?? -1) ? 0.72 : 0.34)),
-            lineWidth: 1.1)
-          if i > 2 {
-            var chord = Path()
-            chord.move(to: points[i - 3])
-            chord.addLine(to: points[i])
-            context.stroke(chord, with: .color(tint.opacity(0.36)), lineWidth: 0.85)
-          }
-          if i > 4 && i % 2 == 0 {
-            var crossing = Path()
-            crossing.move(to: points[1])
-            crossing.addLine(to: points[i])
-            context.stroke(crossing, with: .color(tint.opacity(0.27)), lineWidth: 0.8)
+      if mode == .constellation {
+        ConstellationTrace(points: points, active: active, tint: tint, animate: playing && !reduceMotion)
+          .id(pageIdentity)
+      } else {
+        Canvas { context, _ in
+          context.addFilter(.shadow(color: tint.opacity(0.45), radius: 5))
+          for (from, to, emphasis) in graphEdges {
+            var path = Path()
+            path.move(to: points[from])
+            path.addLine(to: points[to])
+            let reached = lineFocus || max(from, to) <= (active ?? -1)
+            switch emphasis {
+            case .primary:
+              context.stroke(path, with: .color(tint.opacity(reached ? 0.72 : 0.34)), lineWidth: 1.1)
+            case .chord:
+              context.stroke(path, with: .color(tint.opacity(0.36)), lineWidth: 0.85)
+            case .crossing:
+              context.stroke(path, with: .color(tint.opacity(0.27)), lineWidth: 0.8)
+            }
           }
         }
+        .opacity(mode == .random ? 0.65 : 1)
+        .zIndex(-1)
+        .accessibilityHidden(true)
       }
-      .accessibilityHidden(true)
       ForEach(words.indices, id: \.self) { i in
         let columns = min(words.count, words.count > 12 ? 6 : 4)
-        let labelWidth = max(40, size.width / Double(columns) - 18)
+        let labelWidth = mode == .constellation
+          ? StarPatternLayout.labelWidth(at: i, points: points, size: size)
+          : mode == .random ? RandomLyricLayout.labelWidth(count: words.count, size: size)
+          : max(40, size.width / Double(columns) - 18)
         ZStack {
           Text(words[i])
             .font(
               .system(
-                size: wordSize(true, width: size.width, count: words.count),
+                size: activeSize * fontScale,
                 weight: .medium, design: .rounded)
             )
             .foregroundStyle(
@@ -129,22 +149,78 @@ private struct LyricGraph: View, Equatable {
             )
             .lineLimit(1)
             .minimumScaleFactor(0.35)
-            .frame(width: labelWidth, height: 70, alignment: .bottom)
-            .scaleEffect(
-              i == active ? 1 : wordSize(false, width: size.width, count: words.count)
-                / wordSize(true, width: size.width, count: words.count), anchor: .bottom)
-            .position(x: points[i].x, y: points[i].y - 47)
-          MarkerSymbol(marker: marker, emoji: markerEmoji, tint: tint)
-            .opacity(i == active || lineFocus ? 1 : 0.45)
-            .scaleEffect(i == active ? 1 : 4.0 / 7)
-            .position(points[i])
+            .frame(width: labelWidth, height: 70 * fontScale, alignment: .bottom)
+            .scaleEffect(i == active ? 1 : restingSize / activeSize, anchor: .bottom)
+            .position(x: points[i].x, y: points[i].y - labelOffset)
+          if mode != .constellation {
+            MarkerSymbol(marker: marker, emoji: markerEmoji, tint: tint)
+              .opacity(i == active || lineFocus ? 1 : 0.45)
+              .scaleEffect(i == active ? 1 : 4.0 / 7)
+              .position(points[i])
+          }
         }
+        .zIndex(i == active ? 1 : 0)
         .animation(
           reduceMotion ? nil : .timingCurve(0.16, 1, 0.3, 1, duration: 0.14), value: active)
       }
       .accessibilityHidden(true)
     }
   }
+  private enum EdgeEmphasis { case primary, chord, crossing }
+
+  private var graphEdges: [(Int, Int, EdgeEmphasis)] {
+    words.indices.dropFirst().flatMap { i -> [(Int, Int, EdgeEmphasis)] in
+      var edges: [(Int, Int, EdgeEmphasis)] = [(i - 1, i, .primary)]
+      if i > 2 { edges.append((i - 3, i, .chord)) }
+      if i > 4 && i % 2 == 0 { edges.append((1, i, .crossing)) }
+      return edges
+    }
+  }
+
+  private var graphPoints: [CGPoint] {
+    switch mode {
+    case .classic:
+      return layout(count: words.count, size: size)
+    case .random:
+      var hasher = Hasher()
+      hasher.combine(layoutSeed ?? pageIdentity)
+      hasher.combine(songOpening)
+      let viewport = CGSize(width: size.width, height: fittedHeight.map { min(size.height, $0 + 30) } ?? size.height)
+      return RandomLyricLayout.points(count: words.count, size: viewport,
+        seed: UInt64(bitPattern: Int64(hasher.finalize())))
+    case .constellation:
+      // Find horizontal clearance at the card's actual row height.
+      let viewport = CGSize(width: size.width, height: fittedHeight ?? size.height)
+      return StarPatternLayout.points(count: words.count, size: viewport, occurrence: occurrence)
+    }
+  }
+
+  private var labelScale: CGFloat {
+    guard let fittedHeight else {
+      guard mode == .random, !words.isEmpty else { return 1 }
+      return RandomLyricLayout.labelScale(count: words.count, size: size)
+    }
+    let columns = words.count > 12 ? 6 : 4
+    let rows = mode == .constellation ? 1 : (words.count + columns - 1) / columns
+    return min(1, fittedHeight / CGFloat(28 + 56 * max(0, rows - 1)))
+  }
+
+  private var labelOffset: CGFloat {
+    fittedHeight == nil ? (mode == .random ? 47 * labelScale : 47) : 40 * labelScale
+  }
+
+  /// Card rows keep their full width while fitting labels and markers vertically.
+  private func fitVertically(_ points: [CGPoint]) -> [CGPoint] {
+    guard let fittedHeight, let low = points.map(\.y).min(), let high = points.map(\.y).max() else {
+      return points
+    }
+    let top = (wordSize(true, width: size.width, count: words.count) + 7) * labelScale
+    let bottom = max(top, fittedHeight - 11)
+    let middle = (top + bottom) / 2
+    let scale = min(1, (bottom - top) / max(1, high - low))
+    return points.map { CGPoint(x: $0.x, y: middle + ($0.y - (low + high) / 2) * scale) }
+  }
+
   private func wordSize(_ active: Bool, width: Double, count: Int) -> Double {
     let base = min(width / (count > 12 ? 37 : 29), 38)
     return active ? max(22, base * 1.5) : max(14, base)
@@ -170,6 +246,79 @@ private struct LyricGraph: View, Equatable {
         size.height / 2 + (Double(row) - Double(rows - 1) / 2) * rowHeight * 0.8
         + (col % 2 == 0 ? -1.0 : 1.0) * direction * min(rowHeight * 0.22, 42) * amplitude
       return CGPoint(x: x, y: y)
+    }
+  }
+}
+
+/// A single animated index controls both the pencil stroke and its star.
+private struct ConstellationTrace: View {
+  let points: [CGPoint]
+  let active: Int?
+  let tint: Color
+  let animate: Bool
+  @State private var progress: Double
+
+  init(points: [CGPoint], active: Int?, tint: Color, animate: Bool) {
+    self.points = points
+    self.active = active
+    self.tint = tint
+    self.animate = animate
+    _progress = State(initialValue: Double(active ?? 0))
+  }
+
+  var body: some View {
+    ConstellationStroke(points: points, progress: progress, tint: tint)
+      .onChange(of: active) { previous, current in
+        guard let current else { return }
+        let sequential = current == Int(progress) + 1 && (previous == nil || previous == current - 1)
+        withAnimation(animate && sequential ? .timingCurve(0.23, 0.72, 0.32, 1, duration: 0.18) : nil) {
+          progress = Double(current)
+        }
+      }
+      .onChange(of: animate) { _, moving in
+        if !moving, let active { withAnimation(nil) { progress = Double(active) } }
+      }
+      .accessibilityHidden(true)
+  }
+}
+
+private struct ConstellationStroke: View, Animatable {
+  let points: [CGPoint]
+  nonisolated var progress: Double
+  let tint: Color
+
+  nonisolated var animatableData: Double {
+    get { progress }
+    set { progress = newValue }
+  }
+
+  var body: some View {
+    let index = min(max(0, Int(progress)), points.count - 1)
+    let start = points[index]
+    let end = points[min(index + 1, points.count - 1)]
+    let fraction = progress - Double(index)
+    let tip = CGPoint(x: start.x + (end.x - start.x) * fraction,
+                      y: start.y + (end.y - start.y) * fraction)
+    ZStack {
+      Canvas { context, _ in
+        var guide = Path()
+        guide.addLines(points)
+        context.stroke(guide, with: .color(tint.opacity(0.23)), lineWidth: 1)
+        var trail = Path()
+        trail.addLines(Array(points.prefix(index + 1)) + [tip])
+        var glow = context
+        glow.addFilter(.shadow(color: tint.opacity(0.65), radius: 6))
+        glow.stroke(trail, with: .color(tint.opacity(0.82)),
+                    style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+      }
+      ForEach(points.indices, id: \.self) { node in
+        MarkerShape(marker: .star).fill(tint.opacity(node <= index ? 0.75 : 0.44))
+          .frame(width: 8, height: 8).position(points[node])
+      }
+      MarkerShape(marker: .star).fill(tint)
+        .frame(width: 21, height: 21)
+        .shadow(color: tint.opacity(0.9), radius: 9)
+        .position(tip)
     }
   }
 }

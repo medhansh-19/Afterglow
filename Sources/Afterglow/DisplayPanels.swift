@@ -5,6 +5,7 @@ final class DisplayPanels: ObservableObject {
   enum Panel: String, Identifiable {
     case library, timing, beats, wallpaper, cards, clock, collections
     var id: String { rawValue }
+    var usesAuxiliaryWindow: Bool { self == .wallpaper || self == .cards }
   }
   @Published var presented: Panel?
   @Published private(set) var lyricMapCapture: LyricMapCapture?

@@ -13,6 +13,7 @@ final class WallpaperAppearance: ObservableObject {
   private var task: Task<Void, Never>?
   private var generation = 0
   @Published private(set) var sceneTrack: Track?
+  @Published private var sceneTint: String?
   @Published private(set) var hasScene = false
   @Published private(set) var sceneMessage: String?
   private var baseline: SongAppearance?
@@ -24,6 +25,21 @@ final class WallpaperAppearance: ObservableObject {
     SHA256.hash(data: Data(RecordingIdentity.key(track).utf8)).map { String(format: "%02x", $0) }.joined()
   }
 
+  func colorSelection(for track: Track?, collectionColor: String?, fallback: Binding<String>) -> Binding<String> {
+    Binding(get: {
+      if let track, track == self.sceneTrack, let sceneTint = self.sceneTint { return sceneTint }
+      return collectionColor ?? fallback.wrappedValue
+    }, set: { value in
+      if let track {
+        guard track == self.sceneTrack else { return }
+        self.sceneTint = value
+        self.sceneMessage = nil
+      } else {
+        fallback.wrappedValue = value
+      }
+    })
+  }
+
   private func snapshot() -> SongAppearance {
     let d = defaults
     return SongAppearance(tint: d.string(forKey: "afterglow.tint") ?? Tint.album.rawValue,
@@ -32,19 +48,21 @@ final class WallpaperAppearance: ObservableObject {
       emoji: d.string(forKey: "afterglow.markerEmoji") ?? "✨",
       clock: d.object(forKey: "afterglow.clock") as? Bool ?? true,
       motion: d.object(forKey: "afterglow.motion") as? Bool ?? true,
-      estimatedWords: d.object(forKey: "afterglow.estimatedWords") as? Bool ?? true,
-      wallpaper: imageData, clockAppearance: ClockPreferences.read(from: d))
+      estimatedWords: d.object(forKey: WordTimingPreferences.key) as? Bool ?? WordTimingPreferences.defaultEstimate,
+      wallpaper: imageData, clockAppearance: ClockPreferences.read(from: d),
+      lyricLayout: d.string(forKey: LyricLayoutMode.key) ?? LyricLayoutMode.classic.rawValue)
   }
   private func apply(_ value: SongAppearance) {
     let d = defaults
     d.set(value.tint, forKey: "afterglow.tint")
     d.set(value.opacity, forKey: "afterglow.backgroundOpacity")
+    d.set(value.lyricLayout ?? LyricLayoutMode.classic.rawValue, forKey: LyricLayoutMode.key)
     d.set(value.marker, forKey: "afterglow.marker")
     d.set(value.emoji, forKey: "afterglow.markerEmoji")
     d.set(value.clock, forKey: "afterglow.clock")
     ClockPreferences.write(value.clockAppearance ?? ClockAppearance(), to: d)
     d.set(value.motion, forKey: "afterglow.motion")
-    d.set(value.estimatedWords, forKey: "afterglow.estimatedWords")
+    d.set(value.estimatedWords, forKey: WordTimingPreferences.key)
     imageData = value.wallpaper
     image = value.wallpaper.flatMap(NSImage.init(data:))
   }
@@ -53,6 +71,7 @@ final class WallpaperAppearance: ObservableObject {
     generation += 1
     task?.cancel(); loading = false
     sceneMessage = nil
+    sceneTint = nil
     if let baseline { apply(baseline) }
     baseline = nil
     sceneTrack = track
@@ -64,6 +83,7 @@ final class WallpaperAppearance: ObservableObject {
         try store.write(original, name: "default")
         baseline = original
         apply(saved)
+        if saved.overridesCollectionColor == true { sceneTint = saved.tint }
         hasScene = true
       } catch { sceneMessage = "Couldn’t restore this scene. Your default appearance is still active." }
     } else {
@@ -73,15 +93,21 @@ final class WallpaperAppearance: ObservableObject {
   func saveScene() {
     guard let track = sceneTrack, !loading else { return }
     do {
-      let value = snapshot()
-      if baseline == nil {
-        try store.write(value, name: "default")
-        baseline = value
+      let original = snapshot()
+      var value = original
+      if let sceneTint {
+        value.tint = sceneTint
+        value.overridesCollectionColor = true
       }
+      if baseline == nil { try store.write(original, name: "default") }
       try store.write(value, name: sceneKey(track))
+      if baseline == nil { baseline = original }
       hasScene = true
       sceneMessage = "Scene saved for \(track.title). It returns when this recording plays again."
-    } catch { sceneMessage = "Couldn’t save this scene. Please try again." }
+    } catch {
+      if baseline == nil { try? store.remove(name: "default") }
+      sceneMessage = "Couldn’t save this scene. Please try again."
+    }
   }
   func removeScene() {
     guard let track = sceneTrack else { return }
@@ -90,6 +116,7 @@ final class WallpaperAppearance: ObservableObject {
       try store.remove(name: sceneKey(track))
       if let baseline { apply(baseline) }
       baseline = nil; hasScene = false
+      sceneTint = nil
       try? store.remove(name: "default")
       sceneMessage = "Scene removed. This recording uses your default appearance."
     } catch { sceneMessage = "Couldn’t remove this scene. Please try again." }
@@ -108,14 +135,15 @@ final class WallpaperAppearance: ObservableObject {
     }
   }
 
-  func chooseImage() {
+  func chooseImage(attachedTo window: NSWindow) {
+    guard window.attachedSheet == nil else { return }
     let panel = NSOpenPanel()
     panel.title = "Choose a wallpaper image"
     panel.allowedContentTypes = [.jpeg, .png, .heic, .tiff, .webP]
     panel.canChooseDirectories = false
     panel.allowsMultipleSelection = false
     let ticket = generation
-    panel.begin { [weak self] response in
+    panel.beginSheetModal(for: window) { [weak self] response in
       guard let self, self.generation == ticket, response == .OK, let url = panel.url else { return }
       self.load(url, importing: true)
     }
@@ -228,19 +256,16 @@ struct MarkerShape: Shape {
                                        width: rect.width, height: rect.height * 0.7))
     case .diamond: return Diamond().path(in: rect)
     default:
-      let vertices: Int = marker == .triangle ? 3 : marker == .star ? 10 : 8
-      var path = Path()
-      for i in 0..<vertices {
-        let angle: Double = Double(i) * 2 * Double.pi / Double(vertices) - Double.pi / 2
-        let scale: CGFloat = marker == .star && i % 2 == 1 ? 0.44 : 1
-        let radius: CGFloat = min(rect.width, rect.height) / 2 * scale
-        let x: CGFloat = rect.midX + CGFloat(cos(angle)) * radius
-        let y: CGFloat = rect.midY + CGFloat(sin(angle)) * radius
-        let point = CGPoint(x: x, y: y)
-        if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+      let vertices = marker == .triangle ? 3 : marker == .star ? 10 : 8
+      return Path { path in
+        for i in 0..<vertices {
+          let angle = Double(i) * 2 * .pi / Double(vertices) - .pi / 2
+          let radius = min(rect.width, rect.height) / 2 * (marker == .star && i % 2 == 1 ? 0.44 : 1)
+          let point = CGPoint(x: rect.midX + cos(angle) * radius, y: rect.midY + sin(angle) * radius)
+          if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        path.closeSubpath()
       }
-      path.closeSubpath()
-      return path
     }
   }
 }
@@ -276,7 +301,7 @@ struct WallpaperSettings: View {
   @ObservedObject var appearance: WallpaperAppearance
   @ObservedObject var model: DisplayModel
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @AppStorage("afterglow.estimatedWords") private var estimatedWords = true
+  @AppStorage(WordTimingPreferences.key) private var estimatedWords = WordTimingPreferences.defaultEstimate
   @ObservedObject var beats: BeatCapture
   let source: PlayerSource?
   let albumImage: NSImage?
@@ -288,10 +313,14 @@ struct WallpaperSettings: View {
   @AppStorage("afterglow.clock") private var showClock = true
   @AppStorage("afterglow.motion") private var motion = true
   @AppStorage("afterglow.backgroundOpacity") private var opacity = 0.15
+  @AppStorage(BeatWavePreferences.sizeKey)
+  private var waveSize = BeatWavePreferences.defaultSize
+  @AppStorage(LyricLayoutMode.key) private var lyricLayout = LyricLayoutMode.classic
   @AppStorage("afterglow.marker") private var markerName = LyricMarker.diamond.rawValue
   @AppStorage("afterglow.markerEmoji") private var emoji = "✨"
   private var colorSelection: Binding<String> {
-    collections.colorSelection(for: model.track, fallback: $tintName)
+    appearance.colorSelection(for: model.track, collectionColor: collections.library.color(for: model.track),
+      fallback: $tintName)
   }
   private var albumColor: Color {
     model.albumColor.map { Color(red: $0.red, green: $0.green, blue: $0.blue) } ?? Tint.rose.color
@@ -325,8 +354,10 @@ struct WallpaperSettings: View {
         Button("Reset") {
           colorSelection.wrappedValue = Tint.album.rawValue; showClock = true; motion = true
           opacity = 0.15; markerName = LyricMarker.diamond.rawValue; emoji = "✨"
+          lyricLayout = .classic
+          waveSize = BeatWavePreferences.defaultSize
           ClockPreferences.write(ClockAppearance())
-        }.help("Reset color, clock, animation, opacity and lyric markers. Keeps your wallpaper and saved colors.")
+        }.help("Reset color, clock, animation, opacity, wave size, lyric layout and markers. Keeps your wallpaper and saved colors.")
         Button("Done") { presented = nil }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).tint(Color.accentColor)
       }
     }
@@ -344,7 +375,10 @@ struct WallpaperSettings: View {
         Text(appearance.image == nil ? "Black sky" : "Your image").font(.system(size: 11)).foregroundStyle(.secondary)
       }
       HStack(spacing: 8) {
-        Button(appearance.image == nil ? "Choose image…" : "Replace…") { appearance.chooseImage() }
+        Button(appearance.image == nil ? "Choose image…" : "Replace…") {
+          guard let window = NSApp.keyWindow else { return }
+          appearance.chooseImage(attachedTo: window)
+        }
         Button("Remove") { appearance.removeImage() }.disabled(appearance.image == nil)
       }.disabled(appearance.loading)
       if appearance.loading { ProgressView("Preparing image…").controlSize(.small) }
@@ -356,6 +390,18 @@ struct WallpaperSettings: View {
         }.font(.system(size: 12)).foregroundStyle(.secondary)
         Slider(value: $opacity, in: 0...1, step: 0.01) { Text("Image opacity") }
           .labelsHidden().disabled(appearance.image == nil)
+      }
+      VStack(spacing: 8) {
+        HStack {
+          Text("Wave Size")
+          Spacer()
+          Text(waveSize, format: .percent.precision(.fractionLength(0))).monospacedDigit()
+        }.font(.system(size: 12)).foregroundStyle(.secondary)
+        Slider(value: $waveSize, in: BeatWavePreferences.sizeRange, step: 0.05) {
+          Text("Wave Size")
+        }
+        .labelsHidden()
+        .help("Adjust how tall the instrumental waves appear.")
       }
       Divider()
       VStack(alignment: .leading, spacing: 6) {
@@ -371,23 +417,26 @@ struct WallpaperSettings: View {
           Text(message).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
       }
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Lyric layout").fontWeight(.medium)
+        Picker("Lyric layout", selection: $lyricLayout) {
+          ForEach(LyricLayoutMode.allCases, id: \.self) { mode in
+            Text(mode.rawValue).tag(mode)
+          }
+        }.labelsHidden().pickerStyle(.segmented)
+      }
       if let error = appearance.error { Text(error).foregroundStyle(Theme.amber).font(.caption) }
     }
   }
   private var controlsColumn: some View {
     VStack(alignment: .leading, spacing: 16) {
-      if let track = model.track, let collection = collections.library.colorCollection(for: track),
-        collection.lyricColor != nil {
-        VStack(alignment: .leading, spacing: 6) {
-          Text("Editing \(collection.name)’s lyric color. Applies to all songs using this collection.")
-            .font(.caption).foregroundStyle(.secondary)
-          Button("Edit collection color…") { presented = .collections }
-        }
-      } else {
-        VStack(alignment: .leading, spacing: 6) {
-          Text(appearance.hasScene ? "Editing this song’s scene color." : "Editing your default lyric color.")
-            .font(.caption).foregroundStyle(.secondary)
-          if let track = model.track, !collections.library.collections.contains(where: { $0.contains(track) }) {
+      VStack(alignment: .leading, spacing: 6) {
+        Text(model.track == nil ? "Choose your default lyric color." : "Choose a color, then save the song scene to keep it for this recording.")
+          .font(.caption).foregroundStyle(.secondary)
+        if let track = model.track {
+          if collections.library.colorCollection(for: track)?.lyricColor != nil {
+            Button("Edit collection color…") { presented = .collections }
+          } else if !collections.library.collections.contains(where: { $0.contains(track) }) {
             Button("Save this song to a collection…") { presented = .collections }
           }
         }
@@ -408,7 +457,8 @@ struct WallpaperSettings: View {
         }
         appearanceToggle("Animate word changes", isOn: $motion)
         appearanceToggle("Beat sync", isOn: beatEnabled)
-          .disabled(source == nil).help(source == nil ? "Connect a player to enable beat sync." : beats.state)
+          .disabled(source == nil && !beats.running && !beats.starting)
+          .help(source == nil && !beats.running ? "Connect a player to enable beat sync." : beats.state)
         if beats.starting { ProgressView("Connecting audio…").controlSize(.small) }
         if beats.permissionRequired {
           Button("Allow audio in System Settings…") { beats.openPermissionSettings() }
@@ -419,11 +469,15 @@ struct WallpaperSettings: View {
         HStack {
           Text("Lyric marker")
           Spacer()
-          Picker("Lyric marker", selection: $markerName) {
-            ForEach(LyricMarker.allCases) { Text($0.rawValue).tag($0.rawValue) }
-          }.labelsHidden().fixedSize()
+          if lyricLayout == .constellation {
+            Label("Star", systemImage: "star.fill").foregroundStyle(.secondary)
+          } else {
+            Picker("Lyric marker", selection: $markerName) {
+              ForEach(LyricMarker.allCases) { Text($0.rawValue).tag($0.rawValue) }
+            }.labelsHidden().fixedSize()
+          }
         }
-        if marker == .emoji {
+        if lyricLayout != .constellation && marker == .emoji {
           TextField("Custom emoji", text: $emoji).textFieldStyle(.roundedBorder)
             .onChange(of: emoji) { _, value in
               let first = String(value.prefix(1)); if emoji != first { emoji = first }
@@ -440,9 +494,10 @@ struct WallpaperSettings: View {
     }
   }
   private var preview: some View {
-    TimelineView(.animation(minimumInterval: budget.previewInterval, paused: !model.playing || !active)) { timeline in
-      ZStack {
-        WallpaperBackground(image: appearance.image, opacity: opacity)
+    ZStack {
+      WallpaperBackground(image: appearance.image, opacity: opacity)
+      TimelineView(.animation(minimumInterval: budget.previewInterval, paused: !model.playing || !active)) { timeline in
+        let position = model.position() - model.timingDelay
         VStack(alignment: .leading, spacing: 8) {
           HStack {
             Text(model.playing ? "LIVE PREVIEW" : model.track == nil ? "PREVIEW" : "PAUSED PREVIEW")
@@ -452,21 +507,29 @@ struct WallpaperSettings: View {
           }.foregroundStyle(.white.opacity(0.65))
           GeometryReader { geometry in
             let scale = geometry.size.width / 640
+            let height = geometry.size.height / scale
+            let waveHeight = BeatWavePreferences.waveHeight(base: height, available: height * 2, size: waveSize)
             Group {
               if !model.lines.isEmpty {
-                Constellation(lines: model.lines, position: model.position() - model.timingDelay,
+                Constellation(lines: model.lines, position: position,
                   duration: model.track?.duration ?? 0, tint: tint,
                   reduceMotion: reduceMotion || !motion, estimatedWords: estimatedWords,
                   beatFrame: beats.frame, liveBeats: beats.running, playing: model.playing,
-                  marker: marker, markerEmoji: emoji, chorusMemory: chorusMemory ? model.chorusMemory : nil)
+                  waveHeight: waveHeight,
+                  marker: marker, markerEmoji: emoji, patternOccurrences: model.patternOccurrences,
+                  chorusMemory: chorusMemory ? model.chorusMemory : nil)
               } else {
-                InstrumentalView(frame: beats.frame, live: beats.running, playing: model.playing,
-                  tint: tint, reduceMotion: reduceMotion || !motion)
+                Color.clear.overlay {
+                  InstrumentalView(frame: beats.frame, live: beats.running, playing: model.playing,
+                    tint: tint, reduceMotion: reduceMotion || !motion)
+                  .frame(height: waveHeight)
+                }
               }
             }
-            .frame(width: 640, height: geometry.size.height / scale)
+            .frame(width: 640, height: height)
             .scaleEffect(scale, anchor: .topLeading)
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+            .clipped()
           }
           HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 2) {
@@ -481,8 +544,8 @@ struct WallpaperSettings: View {
             }
           }
         }.padding(16)
+        .environment(\.parentRenderTick, timeline.date)
       }
-      .environment(\.parentRenderTick, timeline.date)
     }.frame(height: 232).clipShape(RoundedRectangle(cornerRadius: 16))
       .accessibilityElement(children: .contain)
       .accessibilityLabel("Live preview of current song")

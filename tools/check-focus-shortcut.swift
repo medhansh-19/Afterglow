@@ -5,7 +5,7 @@ import Carbon
   @MainActor static func main() {
     _ = NSApplication.shared
     let defaults = UserDefaults.standard
-    let keys = ["afterglow.globalFocusShortcut", "afterglow.globalDesktopShortcut", "afterglow.globalBeatShortcut"]
+    let keys = ["afterglow.globalFocusShortcut", "afterglow.globalDesktopShortcut", "afterglow.globalBeatShortcut", "afterglow.globalAppearanceShortcut"]
     let prior = keys.map { defaults.object(forKey: $0) }
     defer {
       for (key, value) in zip(keys, prior) {
@@ -41,15 +41,16 @@ import Carbon
     second.setEnabled(true)
     check(second.isRegistered, "deinitialization releases registration and event handler")
     second.setEnabled(false)
-    var fired = [0, 0, 0]
+    var fired = [0, 0, 0, 0]
     let focus = FocusShortcut(), desktop = FocusShortcut.desktop(), beat = FocusShortcut.beatSync()
-    let shortcuts = [focus, desktop, beat]
+    let appearance = FocusShortcut.appearance()
+    let shortcuts = [focus, desktop, beat, appearance]
     for (index, shortcut) in shortcuts.enumerated() {
       shortcut.configure { fired[index] += 1 }
       shortcut.setEnabled(true)
       check(shortcut.isRegistered, "independent shortcut \(index) registers")
     }
-    for identifier in UInt32(1)...3 {
+    for identifier in UInt32(1)...4 {
       var event: EventRef?
       check(CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kEventHotKeyPressed),
                         0, EventAttributes(0), &event) == noErr, "create shortcut event")
@@ -61,10 +62,10 @@ import Carbon
         ReleaseEvent(event)
       }
     }
-    check(fired == [1, 1, 1], "each shortcut dispatches only its own action")
+    check(fired == [1, 1, 1, 1], "each shortcut dispatches only its own action")
     desktop.setEnabled(false)
-    check(focus.isRegistered && beat.isRegistered && !desktop.isRegistered,
-          "disabling desktop leaves Focus and Beat Sync registered")
+    check(focus.isRegistered && beat.isRegistered && appearance.isRegistered && !desktop.isRegistered,
+          "disabling desktop leaves other shortcuts registered")
     shortcuts.forEach { $0.setEnabled(false) }
     print("ALL \(count) GLOBAL SHORTCUT CHECKS PASSED")
   }
