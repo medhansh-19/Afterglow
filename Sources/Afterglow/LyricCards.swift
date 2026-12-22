@@ -37,10 +37,11 @@ final class LyricCardLibrary: ObservableObject {
 
 @MainActor
 struct LyricCardsView: View {
-  static let panelSize = CGSize(width: 800, height: 630)
+  static let panelSize = settingsPanelSize
 
   @ObservedObject var model: DisplayModel
   @Binding var presented: DisplayPanels.Panel?
+  var onBack: (() -> Void)? = nil
   let displayTint: Color
   @AppStorage(LyricLayoutMode.key) private var graphLayout = LyricLayoutMode.classic
   @AppStorage("afterglow.marker") private var markerName = LyricMarker.diamond.rawValue
@@ -66,6 +67,7 @@ struct LyricCardsView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
       HStack {
+        if let onBack { ControlsBackButton(action: onBack) }
         VStack(alignment: .leading, spacing: 4) {
           Text("Lyric cards").font(.system(size: 24, weight: .semibold))
           Text("Choose lyrics to turn into a shareable card.").foregroundStyle(.secondary)
@@ -166,7 +168,7 @@ struct LyricCardsView: View {
         Spacer()
         Button("Copy Image") { copy() }.disabled(preview == nil)
         Button("Export PNG…") { export() }.disabled(preview == nil)
-        Button("Done") { presented = nil }
+        Button("Done") { if let onBack { onBack() } else { presented = nil } }
           .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).tint(Color.accentColor)
       }
     }
@@ -175,7 +177,7 @@ struct LyricCardsView: View {
     .background(AppearanceNightSky(tint: Color(red: draftColor.red, green: draftColor.green, blue: draftColor.blue)))
     .preferredColorScheme(.dark).buttonStyle(.bordered).tint(.white)
       .onAppear { capture() }
-      .onExitCommand { presented = nil }
+      .onExitCommand { if let onBack { onBack() } else { presented = nil } }
   }
   private func artwork(for excerpt: SavedLyricExcerpt) -> LyricCardArtwork {
     let matchesDraft = excerpt.track == draftTrack && excerpt.text == text

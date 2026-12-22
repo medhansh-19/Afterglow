@@ -17,7 +17,9 @@ struct AfterglowApp: App {
   @StateObject private var panels = DisplayPanels()
   var body: some Scene {
     Window("Afterglow", id: "display") {
-      DisplayView(model: model, beats: beats, desktop: desktop, panels: panels, appearance: appearance)
+      DisplayView(model: model, beats: beats, desktop: desktop, panels: panels, appearance: appearance,
+        controlShortcuts: [shortcut, desktopShortcut, beatShortcut, appearanceShortcut],
+        screenshotCompanion: screenshotCompanion)
         .background(DisplayWindowReader(mode: desktop))
         .modifier(FocusShortcutSetup(shortcut: shortcut, desktopShortcut: desktopShortcut,
           beatShortcut: beatShortcut, appearanceShortcut: appearanceShortcut, desktop: desktop, beats: beats, model: model, panels: panels, delegate: delegate))
@@ -44,7 +46,7 @@ struct AfterglowApp: App {
         }
         .keyboardShortcut("f", modifiers: [.command, .shift])
         .disabled(desktop.window == nil || desktop.isTransitioning)
-        Button("Enter or exit full screen") { DisplayWindow.toggleFullScreen() }
+        Button("Enter or exit full screen") { desktop.window?.toggleFullScreen(nil) }
           .disabled(desktop.isQuiet || desktop.isTransitioning)
           .keyboardShortcut("f", modifiers: .command)
         Toggle(

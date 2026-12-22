@@ -11,8 +11,8 @@ final class FocusShortcut: ObservableObject {
   private let keyCode: UInt32
   private let identifier: UInt32
   private let preferenceKey: String
-  private let keyLabel: String
-  private let actionLabel: String
+  let keyLabel: String
+  let actionLabel: String
   private let actionVerb: String
   private var hotKey: EventHotKeyRef?
   private var handler: EventHandlerRef?

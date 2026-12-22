@@ -5,8 +5,9 @@ import SwiftUI
   @MainActor static func main() {
     _ = NSApplication.shared
     var presented = true
-    let presenter = AppearancePanel<Text>.Coordinator(isPresented: Binding(
-      get: { presented }, set: { presented = $0 }))
+    let appearance = AppearancePanel(isPresented: Binding(
+      get: { presented }, set: { presented = $0 })) { Text("Appearance regression check") }
+    let presenter = appearance.makeCoordinator()
     let display = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 850, height: 650),
       styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
     display.isReleasedWhenClosed = false

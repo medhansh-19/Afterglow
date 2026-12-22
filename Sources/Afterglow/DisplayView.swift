@@ -28,6 +28,8 @@ struct DisplayView: View {
   @ObservedObject var desktop: DesktopMode
   @ObservedObject var panels: DisplayPanels
   @ObservedObject var appearance: WallpaperAppearance
+  let controlShortcuts: [FocusShortcut]
+  let screenshotCompanion: ScreenshotCompanion
   @AppStorage("afterglow.backgroundOpacity") private var backgroundOpacity = 0.15
   @AppStorage(BeatWavePreferences.sizeKey)
   private var waveSize = BeatWavePreferences.defaultSize
@@ -109,7 +111,7 @@ struct DisplayView: View {
     .onChange(of: model.playing) { _, _ in updateActivity() }
     .onChange(of: beats.running) { _, _ in updateActivity() }
     .onChange(of: panels.presented) { _, panel in
-      if panel == nil || panel == .cards { sheetActive = false }
+      if panel == nil { sheetActive = false }
       updateActivity()
     }
     .onChange(of: desktop.isQuiet) { _, enabled in
@@ -129,6 +131,20 @@ struct DisplayView: View {
       model.setActivity(visible: false, awake: energy.isAwake, budget: energy.budget)
       beats.setActivity(active: false)
     }
+    .background(AppearancePanel(title: "Afterglow · Controls", isPresented: Binding(
+      get: { panels.showingControls },
+      set: { if !$0, panels.showingControls { panels.presented = nil } }
+    )) {
+      controlPages
+        .frame(width: settingsPanelSize.width, height: settingsPanelSize.height)
+        .background(AppearanceNightSky(tint: tint))
+        .preferredColorScheme(.dark)
+        .modifier(RenderSurfaceActivity { active in
+          guard panels.showingControls else { return }
+          sheetActive = active
+          updateActivity()
+        })
+    })
     .background(AppearancePanel(isPresented: Binding(
       get: { panels.presented == .wallpaper },
       set: { if !$0, panels.presented == .wallpaper { panels.presented = nil } }
@@ -141,54 +157,61 @@ struct DisplayView: View {
           updateActivity()
         })
     })
-    .background(AppearancePanel(title: "Afterglow · Lyric Cards", size: LyricCardsView.panelSize,
-      isPresented: Binding(
-        get: { panels.presented == .cards },
-        set: { if !$0, panels.presented == .cards { panels.presented = nil } }
-      )
-    ) {
-      LyricCardsView(model: model, presented: $panels.presented, displayTint: tint)
-    })
-    .sheet(item: Binding(
-      get: { panels.presented?.usesAuxiliaryWindow == true ? nil : panels.presented },
-      set: { if panels.presented?.usesAuxiliaryWindow != true { panels.presented = $0 } }
-    )) { panel in
-      Group {
-      switch panel {
-      case .collections: SongCollectionsView(model: model, presented: $panels.presented)
-      case .library: libraryView
-      case .timing: timingControls
-      case .beats: beatControls
-      case .clock: ClockSettings(lyricColor: tint)
-      case .cards, .wallpaper: EmptyView()
-      }
-      }.modifier(RenderSurfaceActivity { active in
-        guard panels.presented == panel else { return }
-        sheetActive = active
-        updateActivity()
-      })
-    }
     .onExitCommand {
       if desktop.isFocused { desktop.exitFocus() } else { DisplayWindow.exitFullScreen() }
     }
     .overlay(alignment: .topTrailing) {
       if desktop.isFocused {
-        Button {
-          desktop.exitFocus()
-        } label: {
-          Label("Exit Focus", systemImage: "arrow.down.right.and.arrow.up.left")
-            .font(.system(size: 11, weight: .medium))
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(Theme.panel, in: Capsule())
+        HStack(spacing: 8) {
+          showControlsButton
+          Button {
+            desktop.exitFocus()
+          } label: {
+            Label("Exit Focus", systemImage: "arrow.down.right.and.arrow.up.left")
+              .font(.system(size: 11, weight: .medium))
+              .padding(.horizontal, 12).padding(.vertical, 8)
+              .background(Theme.panel, in: Capsule())
+          }
+          .buttonStyle(.plain)
+          .help("Return to your previous view (Escape)")
+          .disabled(desktop.isTransitioning)
         }
-        .buttonStyle(.plain)
-        .help("Return to your previous view (Escape)")
-        .disabled(desktop.isTransitioning)
         .padding(.top, 28).padding(.trailing, 32)
       }
     }
     .environment(\.renderBudget, energy.budget)
     .environment(\.renderActive, rendering)
+  }
+
+  @ViewBuilder private var controlPages: some View {
+    switch panels.presented {
+    case .controls:
+      ControlsView(model: model, beats: beats, desktop: desktop, panels: panels,
+        screenshotCompanion: screenshotCompanion, shortcuts: controlShortcuts)
+    case .collections:
+      SongCollectionsView(model: model, presented: $panels.presented, onBack: panels.back)
+    case .cards:
+      LyricCardsView(model: model, presented: $panels.presented, onBack: panels.back, displayTint: tint)
+    case .library, .timing, .beats, .clock, .map:
+      VStack(alignment: .leading, spacing: 12) {
+        ControlsBackButton(action: panels.back)
+        Divider()
+        Group {
+          switch panels.presented {
+          case .library: libraryView
+          case .timing: timingControls
+          case .beats: beatControls
+          case .clock: ClockSettings(lyricColor: tint, onBack: panels.back)
+          case .map: LyricMapCaptureView(panels: panels, embedded: true, dismiss: panels.back)
+          default: EmptyView()
+          }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+      .padding(24)
+      .onExitCommand { panels.back() }
+    default: EmptyView()
+    }
   }
 
   private func updateActivity() {
@@ -239,6 +262,7 @@ struct DisplayView: View {
           .buttonStyle(.plain)
           .accessibilityLabel("Focus Mode — Hide Widgets and Stage Manager")
           .help("Focus Mode: hide desktop widgets and Stage Manager (⇧⌘F, global by default)")
+          showControlsButton
           if model.isDemo {
             Text("DEMO").font(.system(size: 9, weight: .semibold)).tracking(2).foregroundStyle(tint)
           }
@@ -276,6 +300,19 @@ struct DisplayView: View {
       }
     }
     .frame(height: 52)
+  }
+
+  private var showControlsButton: some View {
+    Button {
+      panels.presented = .controls
+    } label: {
+      Label("Controls", systemImage: "switch.2")
+        .font(.system(size: 11, weight: .medium))
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(Theme.panel, in: Capsule())
+    }
+    .buttonStyle(.plain)
+    .help("Show Controls (⇧⌘K)")
   }
 
   private func performance(position: Double, size: CGSize) -> some View {
@@ -541,10 +578,17 @@ struct DisplayView: View {
           }.disabled(model.source == nil)
         }
         Spacer()
-        Button("Done") { showBeats = false; panels.presented = nil }.keyboardShortcut(.defaultAction)
+        Button("Done") {
+          if panels.showingControls { panels.back() } else { showBeats = false }
+        }.keyboardShortcut(.defaultAction)
       }
     }
-    .padding(22).frame(width: 380)
+    .padding(22).frame(width: panels.showingControls ? 540 : 380)
+    .background {
+      if panels.showingControls {
+        RoundedRectangle(cornerRadius: 18).fill(.black.opacity(0.32))
+      }
+    }
   }
 
   private var libraryView: some View {
@@ -559,7 +603,7 @@ struct DisplayView: View {
           ).foregroundStyle(.secondary)
         }
         Spacer()
-        Button("Done") { panels.presented = nil }.keyboardShortcut(.defaultAction)
+        Button("Done") { panels.back() }.keyboardShortcut(.defaultAction)
       }
       if let document = model.lyricDocument {
         let delivery = document.source == .local ? "Imported lyric file"
@@ -707,10 +751,17 @@ struct DisplayView: View {
       HStack {
         Button("Reset timing") { model.setTimingDelay(0) }
         Spacer()
-        Button("Done") { showTiming = false; panels.presented = nil }.keyboardShortcut(.defaultAction)
+        Button("Done") {
+          if panels.showingControls { panels.back() } else { showTiming = false }
+        }.keyboardShortcut(.defaultAction)
       }
     }
-    .padding(22).frame(width: 380)
+    .padding(22).frame(width: panels.showingControls ? 540 : 380)
+    .background {
+      if panels.showingControls {
+        RoundedRectangle(cornerRadius: 18).fill(.black.opacity(0.32))
+      }
+    }
   }
 
   private func time(_ value: Double) -> String {

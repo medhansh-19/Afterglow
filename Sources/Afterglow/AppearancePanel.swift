@@ -1,10 +1,12 @@
 import AppKit
 import SwiftUI
 
+let settingsPanelSize = CGSize(width: 800, height: 700)
+
 /// An independent auxiliary panel leaves the display's desktop/full-screen Space intact.
 struct AppearancePanel<Content: View>: NSViewRepresentable {
   var title = "Afterglow · Appearance"
-  var size = CGSize(width: 800, height: 700)
+  var size = settingsPanelSize
   @Binding var isPresented: Bool
   @ViewBuilder var content: () -> Content
 

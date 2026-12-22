@@ -11,7 +11,7 @@ struct LyricMapCaptureAnchor: NSViewRepresentable {
   func makeNSView(context: Context) -> NSView { NSView() }
   func updateNSView(_ view: NSView, context: Context) {
     panels.captureLyricMap = { [weak view] in
-      guard let view, view.window?.isVisible == true, panels.presented == nil,
+      guard let view, view.window?.isVisible == true, panels.presented == nil || panels.presented == .controls,
             let root = view.window?.contentView, let track,
             view.bounds.width > 0, view.bounds.height > 0 else { return nil }
       root.layoutSubtreeIfNeeded()
@@ -58,6 +58,7 @@ struct LyricMapCaptureArtwork: View {
 
 struct LyricMapCaptureView: View {
   @ObservedObject var panels: DisplayPanels
+  var embedded = false
   let dismiss: () -> Void
   @State private var message: String?
   var body: some View {
@@ -67,7 +68,7 @@ struct LyricMapCaptureView: View {
         Spacer()
         Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
       }
-      if let capture = panels.lyricMapCapture, let image = capture.image {
+      if let capture = embedded ? panels.controlsCapture : panels.lyricMapCapture, let image = capture.image {
         Image(nsImage: image).resizable().scaledToFit().frame(maxHeight: 360)
           .accessibilityLabel("Captured lyric map for \(capture.title), with Afterglow branding")
         HStack {
@@ -93,10 +94,15 @@ struct LyricMapCaptureView: View {
     let panel = NSSavePanel()
     panel.allowedContentTypes = [.png]
     panel.nameFieldStringValue = capture.title.replacingOccurrences(of: "/", with: "-") + " — Afterglow.png"
-    panels.presentCaptureSavePanel(panel) { response in
+    let completion: (NSApplication.ModalResponse) -> Void = { response in
       guard response == .OK, let url = panel.url else { return }
       do { try capture.png.write(to: url, options: .atomic); dismiss() }
       catch { message = "Couldn’t save here. Choose another folder." }
+    }
+    if embedded, let window = NSApp.keyWindow {
+      panel.beginSheetModal(for: window, completionHandler: completion)
+    } else {
+      panels.presentCaptureSavePanel(panel, completion: completion)
     }
   }
 }

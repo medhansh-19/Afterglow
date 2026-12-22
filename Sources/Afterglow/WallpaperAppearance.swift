@@ -17,6 +17,7 @@ final class WallpaperAppearance: ObservableObject {
   @Published private(set) var hasScene = false
   @Published private(set) var sceneMessage: String?
   private var baseline: SongAppearance?
+  private var sceneStartingAppearance: SongAppearance?
   private var imageData: Data?
   private let store: SongKeepsakeStore
   private let defaults: UserDefaults
@@ -40,7 +41,15 @@ final class WallpaperAppearance: ObservableObject {
     })
   }
 
-  private func snapshot() -> SongAppearance {
+  func hasSceneChanges(collectionColor: String?, clockAppearance: ClockAppearance? = nil) -> Bool {
+    guard var starting = sceneStartingAppearance else { return false }
+    var current = snapshot(clockAppearance: clockAppearance)
+    starting.tint = collectionColor ?? starting.tint
+    current.tint = sceneTint ?? collectionColor ?? current.tint
+    return current != starting
+  }
+
+  private func snapshot(clockAppearance: ClockAppearance? = nil) -> SongAppearance {
     let d = defaults
     return SongAppearance(tint: d.string(forKey: "afterglow.tint") ?? Tint.album.rawValue,
       opacity: d.object(forKey: "afterglow.backgroundOpacity") as? Double ?? 0.15,
@@ -49,7 +58,7 @@ final class WallpaperAppearance: ObservableObject {
       clock: d.object(forKey: "afterglow.clock") as? Bool ?? true,
       motion: d.object(forKey: "afterglow.motion") as? Bool ?? true,
       estimatedWords: d.object(forKey: WordTimingPreferences.key) as? Bool ?? WordTimingPreferences.defaultEstimate,
-      wallpaper: imageData, clockAppearance: ClockPreferences.read(from: d),
+      wallpaper: imageData, clockAppearance: clockAppearance ?? ClockPreferences.read(from: d),
       lyricLayout: d.string(forKey: LyricLayoutMode.key) ?? LyricLayoutMode.classic.rawValue)
   }
   private func apply(_ value: SongAppearance) {
@@ -74,6 +83,7 @@ final class WallpaperAppearance: ObservableObject {
     sceneTint = nil
     if let baseline { apply(baseline) }
     baseline = nil
+    sceneStartingAppearance = track == nil ? nil : snapshot()
     sceneTrack = track
     hasScene = false
     if let track, let saved = store.read(SongAppearance.self, name: sceneKey(track)) {
@@ -117,6 +127,7 @@ final class WallpaperAppearance: ObservableObject {
       if let baseline { apply(baseline) }
       baseline = nil; hasScene = false
       sceneTint = nil
+      sceneStartingAppearance = snapshot()
       try? store.remove(name: "default")
       sceneMessage = "Scene removed. This recording uses your default appearance."
     } catch { sceneMessage = "Couldn’t remove this scene. Please try again." }
@@ -309,6 +320,7 @@ struct WallpaperSettings: View {
   let tint: Color
   @Binding var presented: DisplayPanels.Panel?
   @State private var showClockSettings = false
+  @State private var clockAppearance = ClockPreferences.read()
   @AppStorage("afterglow.tint") private var tintName = Tint.album.rawValue
   @AppStorage("afterglow.clock") private var showClock = true
   @AppStorage("afterglow.motion") private var motion = true
@@ -318,9 +330,12 @@ struct WallpaperSettings: View {
   @AppStorage(LyricLayoutMode.key) private var lyricLayout = LyricLayoutMode.classic
   @AppStorage("afterglow.marker") private var markerName = LyricMarker.diamond.rawValue
   @AppStorage("afterglow.markerEmoji") private var emoji = "✨"
+  private var collectionColor: String? { collections.library.color(for: model.track) }
   private var colorSelection: Binding<String> {
-    appearance.colorSelection(for: model.track, collectionColor: collections.library.color(for: model.track),
-      fallback: $tintName)
+    appearance.colorSelection(for: model.track, collectionColor: collectionColor, fallback: $tintName)
+  }
+  private var showSongScene: Bool {
+    appearance.hasScene || appearance.hasSceneChanges(collectionColor: collectionColor, clockAppearance: clockAppearance)
   }
   private var albumColor: Color {
     model.albumColor.map { Color(red: $0.red, green: $0.green, blue: $0.blue) } ?? Tint.rose.color
@@ -361,9 +376,12 @@ struct WallpaperSettings: View {
         Button("Done") { presented = nil }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).tint(Color.accentColor)
       }
     }
-    .font(.system(size: 13)).padding(24).frame(width: 800, height: 700)
+    .font(.system(size: 13)).padding(24).frame(width: settingsPanelSize.width, height: settingsPanelSize.height)
     .background(AppearanceNightSky(tint: tint)).preferredColorScheme(.dark)
     .buttonStyle(.bordered).tint(.white)
+    .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+      clockAppearance = ClockPreferences.read()
+    }
     .onExitCommand { presented = nil }
   }
   private var wallpaperColumn: some View {
@@ -405,19 +423,6 @@ struct WallpaperSettings: View {
       }
       Divider()
       VStack(alignment: .leading, spacing: 6) {
-        Text("Keep this song’s mood").fontWeight(.medium)
-        Text(appearance.sceneTrack.map { "Save these visuals for \($0.title)." } ?? "Play a song to save its scene.")
-          .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        HStack {
-          Button(appearance.hasScene ? "Update song scene" : "Save song scene") { appearance.saveScene() }
-            .disabled(appearance.sceneTrack == nil || appearance.loading)
-          if appearance.hasScene { Button("Remove scene") { appearance.removeScene() } }
-        }
-        if let message = appearance.sceneMessage {
-          Text(message).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
-      }
-      VStack(alignment: .leading, spacing: 6) {
         Text("Lyric layout").fontWeight(.medium)
         Picker("Lyric layout", selection: $lyricLayout) {
           ForEach(LyricLayoutMode.allCases, id: \.self) { mode in
@@ -425,14 +430,31 @@ struct WallpaperSettings: View {
           }
         }.labelsHidden().pickerStyle(.segmented)
       }
+      if showSongScene, let track = appearance.sceneTrack {
+        Divider()
+        VStack(alignment: .leading, spacing: 6) {
+          Text("Keep this song’s mood").fontWeight(.medium)
+          Text("Save these visuals for \(track.title).")
+            .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          HStack {
+            Button(appearance.hasScene ? "Update song scene" : "Save song scene") { appearance.saveScene() }
+              .disabled(appearance.loading)
+            if appearance.hasScene { Button("Remove scene") { appearance.removeScene() } }
+          }
+        }
+      }
+      if let message = appearance.sceneMessage {
+        Text(message).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      }
       if let error = appearance.error { Text(error).foregroundStyle(Theme.amber).font(.caption) }
     }
   }
   private var controlsColumn: some View {
     VStack(alignment: .leading, spacing: 16) {
       VStack(alignment: .leading, spacing: 6) {
-        Text(model.track == nil ? "Choose your default lyric color." : "Choose a color, then save the song scene to keep it for this recording.")
-          .font(.caption).foregroundStyle(.secondary)
+        if model.track == nil {
+          Text("Choose your default lyric color.").font(.caption).foregroundStyle(.secondary)
+        }
         if let track = model.track {
           if collections.library.colorCollection(for: track)?.lyricColor != nil {
             Button("Edit collection color…") { presented = .collections }

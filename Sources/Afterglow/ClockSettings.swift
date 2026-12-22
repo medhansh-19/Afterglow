@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ClockSettings: View {
   let lyricColor: Color
+  var onBack: (() -> Void)?
   @Environment(\.dismiss) private var dismiss
   @AppStorage("afterglow.clock") private var enabled = true
   @AppStorage("afterglow.clockStyle") private var style = "Minimal"
@@ -76,12 +77,16 @@ struct ClockSettings: View {
       HStack {
         Button("Reset clock") { ClockPreferences.write(ClockAppearance()) }
         Spacer()
-        Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+        Button("Done") { close() }.keyboardShortcut(.defaultAction)
       }
-    }.padding(20).frame(width: 400, height: 680)
-      .background(AppearanceNightSky(tint: clockColor)).preferredColorScheme(.dark)
+    }.padding(20).frame(width: onBack == nil ? 400 : 600, height: onBack == nil ? 680 : 590)
+      .background { if onBack == nil { AppearanceNightSky(tint: clockColor) } }.preferredColorScheme(.dark)
       .font(.system(size: 12)).toggleStyle(.switch).controlSize(.small)
-      .onExitCommand { dismiss() }
+      .onExitCommand { close() }
+  }
+
+  private func close() {
+    if let onBack { onBack() } else { dismiss() }
   }
 
   private var colorEditor: some View {

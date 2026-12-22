@@ -21,6 +21,9 @@ struct AfterglowMenu: View {
   @AppStorage("afterglow.tint") private var tintName = Tint.album.rawValue
 
   var body: some View {
+    Button("Show Controls…") { present(.controls) }
+      .keyboardShortcut("k", modifiers: [.command, .shift])
+    Divider()
     if let track = model.track {
       Text(track.title)
       Text(track.artist)
@@ -132,15 +135,6 @@ struct AfterglowMenu: View {
   }
 
   private func present(_ panel: DisplayPanels.Panel) {
-    if panel.usesAuxiliaryWindow {
-      if desktop.window == nil { openWindow(id: "display") }
-      panels.presented = panel
-      return
-    }
-    if desktop.isEnabled { desktop.restore() }
-    openWindow(id: "display")
-    NSApp.activate(ignoringOtherApps: true)
-    desktop.window?.makeKeyAndOrderFront(nil)
-    panels.presented = panel
+    panels.open(panel, desktop: desktop, openWindow: openWindow)
   }
 }

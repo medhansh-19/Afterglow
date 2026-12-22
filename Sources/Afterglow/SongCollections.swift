@@ -72,6 +72,7 @@ struct SongCollectionsView: View {
   @ObservedObject var model: DisplayModel
   @ObservedObject var collections: SongCollections = .shared
   @Binding var presented: DisplayPanels.Panel?
+  var onBack: (() -> Void)? = nil
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @AppStorage("afterglow.tint") private var tintName = Tint.album.rawValue
   @AppStorage("afterglow.motion") private var motion = true
@@ -95,6 +96,7 @@ struct SongCollectionsView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 20) {
       HStack {
+        if let onBack { ControlsBackButton(action: onBack) }
         VStack(alignment: .leading, spacing: 4) {
           Text("Your collections").font(.system(size: 24, weight: .semibold))
           Text("The songs you keep. The colors they come home to.")
@@ -134,7 +136,7 @@ struct SongCollectionsView: View {
             .lineLimit(2).accessibilityLabel("Save status. \(collections.status)")
         }
         Spacer(minLength: 12)
-        Button("Done") { presented = nil }.keyboardShortcut(.defaultAction)
+        Button("Done") { if let onBack { onBack() } else { presented = nil } }.keyboardShortcut(.defaultAction)
           .buttonStyle(.borderedProminent).tint(Color.accentColor)
       }.frame(minHeight: 28)
     }
@@ -149,7 +151,7 @@ struct SongCollectionsView: View {
       }
     }
     .onChange(of: selectedID) { _, _ in showRename = false }
-    .onExitCommand { presented = nil }
+    .onExitCommand { if let onBack { onBack() } else { presented = nil } }
     .confirmationDialog("Delete \(deleting?.name ?? "collection")?", isPresented: Binding(
       get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
         Button("Delete collection", role: .destructive) {

@@ -65,7 +65,7 @@ final class ScreenshotCompanion: ObservableObject {
       if Self.screenshotKey(key, flags: flags, repeating: repeating) {
         presentation?.cancel()
         // Freeze before the system screenshot UI appears. Never bring Afterglow forward here.
-        pending = panels?.captureLyricMap?()
+        pending = panels?.presented == nil ? panels?.captureLyricMap?() : nil
         pendingSince = pending == nil ? nil : Date()
         if key == 20 { presentAfterScreenshot() } // ANSI 3; ANSI 4 waits for the selection.
       } else if key == 36, pending != nil {
