@@ -1,14 +1,4 @@
-# Afterglow
-
-```text
-             people           listen
-                *                *
-              /   \            /   \
-     For *---/     \          /     \---* to          * lyrics
-                    \        /           \           /
-                     *------/             \----*----/
-                    who                       the
-```
+![Afterglow in ASCII lettering beside a constellation that reads “For people who listen to the lyrics”](docs/images/afterglow-readme.png)
 
 **A desktop lyric visualizer and live wallpaper for macOS and Windows, with a Linux preview.**
 
