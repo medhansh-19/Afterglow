@@ -36,8 +36,17 @@ def patch_runner(source, destination, kind):
     destination.chmod(0o755)
     return destination
 
-def windows_smoke(executable, output):
-    run('pwsh', '-NoProfile', '-File', ROOT/'windows/tests/native-smoke.ps1', '-AppPath', executable, '-OutputDirectory', output)
+def windows_smoke(executable, output, baseline=False):
+    script = ROOT/'windows/tests/native-smoke.ps1'
+    if baseline:
+        # The published baseline has its original Controls UI. Exercise it with
+        # the test shipped at that tag, then use the current test after upgrade.
+        output.mkdir(parents=True, exist_ok=True)
+        script = output/'baseline-smoke.ps1'
+        script.write_bytes(subprocess.check_output([
+            'git', 'show', 'windows-v0.2.1:windows/tests/native-smoke.ps1'
+        ], cwd=ROOT))
+    run('pwsh', '-NoProfile', '-File', script, '-AppPath', executable, '-OutputDirectory', output)
 
 def windows_version(path):
     env = dict(os.environ, AFTERGLOW_ACCEPTANCE_EXE=str(path))
@@ -83,7 +92,7 @@ def accept(platform, packages, runner, baseline, output):
                 old = one(baseline, '*setup.exe')
                 assert digest(old) == 'e4abc02bd0b851c3a4bf0638e06f92cf11f094a8e28b82796a1e4602099de558', 'Published baseline differs from accepted 0.2.1'
                 install = subprocess.run([str(old),'/S',f'/D={executable.parent}'],check=True)
-                windows_smoke(executable,output/'before')
+                windows_smoke(executable,output/'before',baseline=True)
                 line = next(line for line in (output/'before/native.log').read_text().splitlines() if line.startswith('library-path:'))
                 library = Path(line.split(':',1)[1])
                 value = json.loads(library.read_text(encoding='utf-8-sig'))

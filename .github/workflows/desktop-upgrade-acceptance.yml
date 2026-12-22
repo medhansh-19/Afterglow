@@ -61,6 +61,7 @@ jobs:
       - name: Download published baseline
         shell: bash
         run: |
+          git fetch --depth=1 origin tag windows-v0.2.1
           mkdir baseline
           if [ '${{ matrix.platform }}' = windows ]; then
             gh release download windows-v0.2.1 --repo "$GITHUB_REPOSITORY" --pattern Afterglow-windows-x64-setup.exe --dir baseline
