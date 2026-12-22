@@ -1095,3 +1095,42 @@ kbd { font: 10px ui-monospace, Consolas, monospace; background: #ffffff0c; paddi
   #shortcut-reminder { top: 8px; left: 8px; padding-block: 10px; }
   #shortcut-reminder dl { gap: 3px; }
 }
+/* Clock faces share the same geometry in the stage, wallpaper and style picker. */
+.clock .ag-analog-clock { width: 2.8em; height: 2.8em; vertical-align: middle; }
+.clock .clock-date { color: currentColor; opacity: .7; margin: 0 0 .7em; }
+.clock[data-style="Rounded"] { font-family: "Arial Rounded MT Bold", "Segoe UI", sans-serif; font-weight: 800; }
+.clock[data-style="Glass"] { -webkit-text-stroke: .7px currentColor; color: inherit; }
+.clock[data-style="Glass"] { -webkit-text-fill-color: color-mix(in srgb, currentColor 25%, transparent); text-shadow: 0 2px 16px #ffffff20; }
+.ag-clock-tiles > span { position: relative; background: #111; color: inherit; font-weight: 650; }
+.ag-clock-tiles > span::after { content: ""; position: absolute; top: 50%; left: 0; right: 0; border-top: 1px solid #0009; box-shadow: 0 1px #ffffff0b; }
+#clock-customization[popover] { width: min(440px, calc(100vw - 32px)); padding: 0; overflow: auto; }
+.clock-editor-header, .clock-editor-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px; }
+#panel #clock-customization .clock-editor-header h3 { margin: 0; font-size: 22px; }
+#panel #clock-customization .clock-editor-header .toggle { margin: 0; gap: 10px; font-size: 12px; }
+.clock-editor-preview { position: relative; min-height: 186px; margin: 0 20px; border-radius: 16px; background: #0005; display: grid; place-items: center; overflow: hidden; padding: 16px 8px 24px; }
+#clock-editor-face { position: static; line-height: 1.05; letter-spacing: -.045em; white-space: nowrap; }
+#clock-editor-face small { display: block; margin: 8px 0 0; font-size: 10px; }
+#clock-editor-face .clock-date { font-size: 12px; letter-spacing: .02em; }
+.clock-disabled-note { position: absolute; bottom: 7px; font-size: 10px; color: #bbb; }
+.clock-editor-options { padding: 18px 20px 0; }
+.clock-style-picker { border: 0; padding: 0; margin: 0 0 20px; min-width: 0; }
+.clock-style-picker legend { font-weight: 650; font-size: 15px; margin-bottom: 12px; }
+.clock-style-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+#panel .clock-style-choice { position: relative; display: block; margin: 0; cursor: pointer; }
+.clock-style-choice input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.clock-style-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; min-height: 105px; padding: 12px 6px; border: 2px solid transparent; border-radius: 12px; background: #0003; font-size: 12px; font-weight: 600; }
+.clock-style-choice input:checked + .clock-style-card { border-color: #eee; background: #ffffff0a; }
+.clock-style-choice input:focus-visible + .clock-style-card { outline: 2px solid var(--lyric-color); outline-offset: 2px; }
+.clock-style-card .clock { position: static; font-size: 28px; line-height: 1; letter-spacing: -1px; height: 46px; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; }
+.clock-style-card .clock small { flex-basis: 100%; font-size: 6px; margin: 2px 0 0; }
+.clock-style-card .ag-analog-clock { width: 50px; height: 50px; }
+.clock-style-card .ag-clock-tiles { gap: 3px; }
+.clock-style-card .ag-clock-tiles > span { padding: 4px 6px; border-radius: 5px; }
+.clock-size-control > span { display: flex; justify-content: space-between; }
+.clock-size-control input { width: 100%; }
+.clock-color-settings { border-top: 1px solid #ffffff20; padding-top: 8px; margin-top: 12px; }
+.clock-save-note { font-size: 11px; color: #bbb; line-height: 1.5; }
+.clock-editor-footer { position: sticky; bottom: 0; background: var(--glass-1, #29292d); border-top: 1px solid #ffffff20; }
+#clock-own-color[hidden] { display: none; }
+@media (max-height: 650px) { .clock-editor-preview { min-height: 140px; } }
+@media (forced-colors: active) { .clock-style-choice input:checked + .clock-style-card { border-color: Highlight; } }

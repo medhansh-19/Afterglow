@@ -20,7 +20,9 @@ with sync_playwright() as p:
     page.evaluate('document.activeElement.blur()');page.keyboard.press('Space')
     paused=page.locator('#time').inner_text();page.wait_for_timeout(1100);assert page.locator('#time').inner_text()==paused
     page.locator('#controls').click();page.get_by_role('button',name='Appearance',exact=True).click()
-    page.locator('[data-setting="clockStyle"]').select_option('Analog')
+    page.locator("#customize-clock").click()
+    page.locator('.clock-style-choice:has(input[value="Analog"])').click()
+    page.locator('#clock-customization button[popovertargetaction="hide"]').click()
     page.locator('[data-setting="marker"]').select_option('circle')
     page.locator('[data-setting="albumColor"]').uncheck()
     page.locator('[data-setting="tint"]').fill('#22ccaa')

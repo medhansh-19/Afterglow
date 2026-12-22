@@ -12,7 +12,9 @@ This preview is unsigned and has no automatic updater. Users of earlier download
 
 Start a song in Spotify, Apple Music for Windows, or a player that publishes a Windows media session. Open Afterglow → Controls → Player and choose it. Availability of playback position, seeking and transport actions depends on what the player exposes to Windows. The app reads player metadata locally; no Spotify account token or Apple Music credentials are requested.
 
-Use Controls for lyric imports, recording alternatives, timing adjustment, appearance, saved colors, clocks, song scenes, collections, lyric cards and beat sync. Plain-text lyrics remain in the lyric library; the main display uses timed lyrics. The silent demo is available without connecting a player.
+Use Controls for lyric imports, recording alternatives, timing adjustment, appearance, saved colors, clocks, song scenes, collections, lyric cards and beat sync. Plain-text lyrics remain in the lyric library; the main display uses timed lyrics.
+
+In Appearance > Clock > Customize, choose from ten clock faces with a live preview. Set size, system/12-hour/24-hour time, date, seconds and a custom or preset color; Match lyric color follows the song's current color. Changes save automatically. Save song scene keeps these settings for that recording. Reset clock restores only clock settings. The silent demo is available without connecting a player.
 
 Beat sync uses Windows process loopback, capturing only the chosen process tree. Select the player's audio process explicitly: Windows media-session identities are not process IDs. A browser process tree can include several tabs. Capture continues while Controls and its live preview are open. Switching audio streams stops the previous capture before starting the selected stream. Capture stops when playback pauses, the window is hidden without a visible wallpaper, or Windows sleeps. Audio is analyzed locally, without microphone capture, audio files or uploads. DRM-protected playback or a player that does not expose an audio session may be unavailable or silent.
 

@@ -10,6 +10,16 @@ export const CLOCK_STYLES = [
 ];
 export const WINDOWS_CLOCK_STYLES = [...CLOCK_STYLES, "Split", "Editorial", "Orbit"];
 
+export const CLOCK_KEYS = ["clock", "clockStyle", "clockColor", "clockFollowsLyrics", "format", "seconds", "date", "clockSize"];
+
+export function clockFaceMarkup(date, settings) {
+  const format = settings.format === "System"
+    ? (new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12 ? "12" : "24")
+    : settings.format;
+  const day = settings.date ? `<div class="clock-date">${date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</div>` : "";
+  return day + clockMarkup(date, { ...settings, format });
+}
+
 export function clockMarkup(
   date,
   { clockStyle = "Minimal", format = "24", seconds = false } = {},

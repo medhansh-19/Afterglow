@@ -1,5 +1,13 @@
 # Windows validation evidence
 
+## Custom clock editor (2026-12-22)
+
+- `node --test linux/tests/*.test.js windows/tests/*.test.js`: 53 passed, including midnight/noon formatting, all ten faces advancing with seconds, and custom clock settings in library/scene roundtrips.
+- `npm run build --prefix linux`: production frontend passed.
+- `python windows/tests/clock-ui.py`: passed in Playwright Chromium on Windows against the production frontend (`AFTERGLOW_TEST_URL=http://127.0.0.1:1422`). Exercises all ten styles, live preview and stage updates, custom/preset/lyric colors, date/seconds/size/format, show/hide, persistence, song scene, reset, Escape and 640x480 layout. No page errors. Screenshot: `output/clock-tests/clock-picker.png`.
+- Windows release compilation and NSIS packaging passed for `Afterglow_2.0.0_x64-setup.exe` (203.82 MiB). This local installer uses zlib compression and is unsigned (`--no-sign`); the repository release configuration is unchanged. SHA256 is saved at `output/clock-tests/Afterglow_2.0.0_x64-setup.exe.sha256`.
+- These browser checks exercise the shared renderer used by Desktop mode; native WebView2 and Explorer wallpaper acceptance remain separate.
+
 ## Current local evidence
 
 Validation was performed on a macOS development host. The following results are actual portable checks, not Windows-native certification:

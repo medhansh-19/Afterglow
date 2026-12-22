@@ -23,6 +23,8 @@ import { renderer } from "./render";
 import { createLyricRetries } from "./lyric-retry";
 const lyricRetries = createLyricRetries();
 import { appearanceSky } from "./appearance-sky";
+import { CLOCK_KEYS } from "./clock-preview.js";
+import { updateClockEditor } from "./clock-settings.js";
 import { appearancePanel } from "./appearance-panel";
 import { collectionPicker, audioGuide, helpSheet, sheetTitles } from "./settings-sheets";
 import { createNotice } from "./notice";
@@ -897,6 +899,15 @@ async function action(id) {
       draft = {};
       persist();
       return renderPanel();
+    case "reset-clock":
+      for (const name of CLOCK_KEYS) {
+        draft[name] = defaults[name];
+        library.settings[name] = defaults[name];
+      }
+      persist();
+      updateClockEditor($("#clock-customization"), effective());
+      document.querySelectorAll('[data-setting="clock"]').forEach(node => node.checked = effective().clock);
+      return;
     case "reset-appearance":
       const wallpaper = library.settings.wallpaper;
       const providerSettings = { allowPlainFallback: library.settings.allowPlainFallback, allowTimedFallback: library.settings.allowTimedFallback };
@@ -1137,6 +1148,14 @@ $("#app").addEventListener("input", (event) => {
           library.settings.albumColor = false;
         }
       }
+      if (name === "clockStyle") {
+        draft.clock = true;
+        library.settings.clock = true;
+      }
+      if (CLOCK_KEYS.includes(name)) {
+        document.querySelectorAll('[data-setting="clock"]').forEach(node => node.checked = effective().clock);
+        updateClockEditor($("#clock-customization"), effective());
+      }
       if (name === "tint") {
         const albumToggle = $("[data-setting='albumColor']");
         if (albumToggle) albumToggle.checked = false;
@@ -1160,6 +1179,7 @@ $("#app").addEventListener("input", (event) => {
         const active = colorCollection(library, key);
         if (input.dataset.preset === "clock") {
           library.settings.clockColor = value; draft.clockColor = value;
+          persist(); updateClockEditor($("#clock-customization"), effective()); return;
         } else if (active?.color) active.color = value;
         else {
           draft.albumColor = value === "album"; library.settings.albumColor = value === "album";
@@ -1283,7 +1303,10 @@ $("#utility-panel").addEventListener("close", () => {
   }
 });
 document.addEventListener("toggle", event => {
-  if (event.target.id === "clock-customization") $("#customize-clock")?.setAttribute("aria-expanded", String(event.newState === "open"));
+  if (event.target.id === "clock-customization") {
+    $("#customize-clock")?.setAttribute("aria-expanded", String(event.newState === "open"));
+    if (event.newState === "open") updateClockEditor(event.target, effective());
+  }
 }, true);
 $("#panel").addEventListener("close", () => {
   previewVisual?.dispose(); previewVisual = null;
@@ -1416,6 +1439,7 @@ function tick(now) {
   if ((document.hidden && !desktop) || sleeping) return;
   const settings = effective();
   if ($("#panel").open || $("#shortcut-reminder")) updatePanelTint(settings.color);
+  updateClockEditor($("#clock-customization"), settings);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const interval = isWindows && sample?.playing
     ? (onBattery ? 30 : 15)

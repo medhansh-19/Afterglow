@@ -1,5 +1,5 @@
 import { escape as e, PRESET_COLORS } from './domain';
-import { CLOCK_STYLES, WINDOWS_CLOCK_STYLES } from './clock-preview';
+import { clockSettings } from './clock-settings.js';
 
 export function appearancePanel({ s, active, track, hasScene, colors, collections, artwork,
   beatEnabled, demo, audioIndex, captureActive, isWindows, livePreview, toggle, select, presetPicker }) {
@@ -35,7 +35,7 @@ export function appearancePanel({ s, active, track, hasScene, colors, collection
       </section>
       <section class="screen-settings"><h3>On your screen</h3>
         <div class="clock-setting-row"><label class="toggle"><span>Clock</span><input type="checkbox" role="switch" data-setting="clock" ${s.clock ? 'checked' : ''}></label><button id="customize-clock" popovertarget="clock-customization" aria-expanded="false" aria-controls="clock-customization">Customize…</button></div>
-        <div id="clock-customization" class="clock-settings" popover aria-labelledby="clock-editor-title"><h3 id="clock-editor-title">Your clock</h3><div class="form-grid">${select('clockStyle', 'Clock style', isWindows ? WINDOWS_CLOCK_STYLES : CLOCK_STYLES, s.clockStyle)}${select('format', 'Hour format', ['System', '12', '24'], s.format)}</div>${!isWindows ? `<div class="form-grid"><label>Clock color<input type="color" data-setting="clockColor" value="${e(s.clockColor)}"></label>${presetPicker('clock', s.clockColor)}</div>${toggle('clockFollowsLyrics', 'Clock follows lyric color', s.clockFollowsLyrics)}` : '<p class="clock-theme">Matches the current lyric color</p>'}${toggle('seconds', 'Show seconds', s.seconds)}${toggle('date', 'Show date', s.date)}<label>Clock size<input type="range" data-setting="clockSize" min="70" max="140" value="${s.clockSize}"></label></div>
+        ${clockSettings(s, isWindows, presetPicker)}
         ${toggle('motion', 'Animate word changes', s.motion)}
         <label class="toggle beat-toggle"><span>Beat sync<small id="appearance-beat-state" role="status" ${beatEnabled ? '' : 'hidden'}></small></span><input id="beat-sync" type="checkbox" role="switch" ${beatEnabled ? 'checked' : ''} ${!track || demo ? 'disabled' : ''}></label>
         ${isWindows ? `<label class="wave-amplitude-control"><span>Wave amplitude <output id="wave-amplitude-value">${s.waveAmplitude ?? 100}%</output></span><input type="range" data-setting="waveAmplitude" aria-label="Wave amplitude" title="Adjust wave height during lyric gaps, including Desktop mode" min="50" max="250" step="5" value="${s.waveAmplitude ?? 100}"></label>` : ''}

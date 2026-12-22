@@ -2,7 +2,7 @@ import { ribbonMesh } from "./ribbon-mesh";
 import { graphSvgMarkup } from "./lyric-graph";
 import { isWindows } from "./bridge";
 import { windowsWaveMode, windowsWaves } from "./windows-visuals";
-import { clockMarkup } from "./clock-preview";
+import { clockFaceMarkup } from "./clock-preview";
 export function renderer(canvas, graph, clock) {
   const ctx = canvas.getContext("2d");
   let invalidation = 0;
@@ -193,26 +193,12 @@ export function renderer(canvas, graph, clock) {
         settings.clockSize,
       ].join(":");
     clock.hidden = !settings.clock;
-    clock.style.color = isWindows || settings.clockFollowsLyrics
+    clock.style.color = settings.clockFollowsLyrics
       ? settings.color
       : settings.clockColor;
     if (nextClock !== lastClock) {
       lastClock = nextClock;
-      clock.innerHTML =
-        clockMarkup(date, {
-          ...settings,
-          format:
-            settings.format === "System"
-              ? new Intl.DateTimeFormat(undefined, {
-                  hour: "numeric",
-                }).resolvedOptions().hour12
-                ? "12"
-                : "24"
-              : settings.format,
-        }) +
-        (settings.date
-          ? `<div class="clock-date">${date.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}</div>`
-          : "");
+      clock.innerHTML = clockFaceMarkup(date, settings);
       clock.dataset.style = settings.clockStyle;
       clock.style.fontSize = `${(settings.clockSize / 100) * 2.2}rem`;
     }

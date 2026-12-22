@@ -1,0 +1,78 @@
+"""Clock editor integration checks. Run with the Vite dev server on port 1420."""
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+out = Path(__file__).resolve().parents[2] / 'output/clock-tests'
+out.mkdir(parents=True, exist_ok=True)
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    page = browser.new_page(viewport={'width':1200,'height':900}, reduced_motion='reduce')
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.goto(os.environ.get('AFTERGLOW_TEST_URL', 'http://127.0.0.1:1420') + '/?platform=windows')
+    page.get_by_role('button', name='Try the silent demo', exact=True).click()
+    page.locator('#controls').click()
+    page.locator('#customize-clock').click()
+    editor = page.locator('#clock-customization')
+    expect(editor).to_be_visible()
+    expect(editor.locator('[name="clock-style"]')).to_have_count(10)
+    for style in ['Minimal','Flip','Rounded','Glass','Ring','Analog','Classic','Split','Editorial','Orbit']:
+        editor.locator(f'.clock-style-choice:has(input[value="{style}"])').click()
+        expect(page.locator('#clock-editor-face')).to_have_attribute('data-style', style)
+        expect(page.locator('#clock')).to_have_attribute('data-style', style)
+        if style in ['Ring','Analog','Classic','Orbit']:
+            expect(page.locator('#clock svg')).to_be_visible()
+    editor.locator('[data-setting="format"]').select_option('12')
+    editor.locator('[data-setting="date"]').check()
+    editor.locator('[data-setting="seconds"]').check()
+    editor.locator('[data-setting="clockSize"]').fill('140')
+    expect(editor.locator('#clock-size-value')).to_have_text('140%')
+    expect(editor.locator('.clock-date')).to_have_count(1)
+    editor.locator('[data-setting="clockColor"]').fill('#22ccaa')
+    expect(page.locator('#clock')).to_have_css('color', 'rgb(34, 204, 170)')
+    editor.locator('[data-setting="clockFollowsLyrics"]').check()
+    expect(editor.locator('#clock-own-color')).not_to_be_visible()
+    assert page.locator('#clock').evaluate('(n)=>getComputedStyle(n).color') == page.locator('#clock-editor-face').evaluate('(n)=>getComputedStyle(n).color')
+    editor.locator('[data-setting="clockFollowsLyrics"]').uncheck()
+    editor.locator('[data-preset="clock"]').select_option('#f066ab')
+    expect(editor).to_be_visible()
+    expect(page.locator('#clock')).to_have_css('color', 'rgb(240, 102, 171)')
+    editor.locator('[data-setting="clock"]').uncheck()
+    expect(page.locator('#clock')).not_to_be_visible()
+    editor.locator('.clock-style-choice:has(input[value="Glass"])').click()
+    expect(page.locator('#clock')).to_be_visible()
+    expect(page.locator('.clock-setting-row [data-setting="clock"]')).to_be_checked()
+    page.screenshot(path=str(out/'clock-picker.png'))
+    for width, height in [(640,480),(800,600),(1200,900)]:
+        page.set_viewport_size({'width':width,'height':height})
+        editor.locator('button', has_text='Done').click()
+        page.locator('#customize-clock').click()
+        rect = editor.bounding_box()
+        assert rect['x'] >= 0 and rect['y'] >= 0 and rect['y']+rect['height'] <= height+1, rect
+        editor.locator('[data-setting="format"]').scroll_into_view_if_needed()
+        expect(editor.locator('[data-setting="format"]')).to_be_visible()
+    editor.locator('button', has_text='Done').click()
+    page.locator('#save-scene').click()
+    page.wait_for_function('JSON.parse(localStorage.getItem("afterglow-linux-preview")||"{}").settings?.clockStyle === "Glass"')
+    page.wait_for_function('Object.keys(JSON.parse(localStorage.getItem("afterglow-linux-preview")||"{}").scenes||{}).length > 0')
+    saved = page.evaluate('JSON.parse(localStorage.getItem("afterglow-linux-preview"))')
+    assert list(saved['scenes'].values())[0]['clockColor'] == '#f066ab'
+    page.reload()
+    page.get_by_role('button', name='Try the silent demo', exact=True).click()
+    page.locator('#controls').click()
+    page.locator('#customize-clock').click()
+    expect(editor.locator('input[value="Glass"]')).to_be_checked()
+    expect(editor.locator('[data-setting="clockSize"]')).to_have_value('140')
+    editor.locator('#reset-clock').click()
+    expect(editor.locator('input[value="Minimal"]')).to_be_checked()
+    expect(editor.locator('[data-setting="clockSize"]')).to_have_value('100')
+    expect(editor.locator('[data-setting="clockFollowsLyrics"]')).not_to_be_checked()
+    expect(editor.locator('[data-setting="seconds"]')).not_to_be_checked()
+    editor.locator('button', has_text='Done').click()
+    page.locator('#customize-clock').click()
+    page.keyboard.press('Escape')
+    expect(editor).not_to_be_visible()
+    assert not errors, errors
+    browser.close()
+print('PASS: all 10 faces, live settings, colors, visibility, scene/persistence, reset, Escape and minimum window layout')

@@ -77,7 +77,7 @@ with sync_playwright() as p:
     assert clock.get_attribute("min") == "70" and clock.get_attribute("max") == "140"
     page.locator("#customize-clock").click()
     for style in ["Minimal", "Flip", "Rounded", "Glass", "Ring", "Analog", "Classic", "Split", "Editorial", "Orbit"]:
-        page.locator('[data-setting="clockStyle"]').select_option(style)
+        page.locator(f'.clock-style-choice:has(input[value="{style}"])').click()
         expect(page.locator("#clock")).to_have_attribute("data-style", style)
     for marker in ["diamond", "circle", "triangle", "star", "octagon", "rectangle", "sparkle"]:
         page.locator('[data-setting="marker"]').select_option(marker)
