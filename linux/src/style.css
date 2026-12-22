@@ -1053,3 +1053,45 @@ kbd { font: 10px ui-monospace, Consolas, monospace; background: #ffffff0c; paddi
 .clock-split { display: inline-flex; gap: .25em; align-items: center; }
 .clock-split > span { border-inline-start: 1px solid currentColor; padding-inline-start: .25em; }
 .windows-app.desktop-mode .stage { position: fixed; inset: 0; }
+
+#shortcut-reminder {
+  position: absolute;
+  top: 22px;
+  left: 24px;
+  z-index: 3;
+  width: 252px;
+  padding: 15px 16px;
+  color: #fff;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--glass-0, #25292b) 92%, transparent), color-mix(in srgb, var(--glass-1, #3d4b50) 82%, transparent));
+  border: 1px solid #ffffff2b;
+  border-radius: 16px;
+  backdrop-filter: blur(26px);
+  box-shadow: 0 12px 34px #0004;
+  pointer-events: none;
+}
+#shortcut-reminder h2 { font-size: 14px; margin: 0 0 14px; }
+#shortcut-reminder button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 21px;
+  background: transparent;
+  border: none;
+  border-radius: 14px;
+  pointer-events: auto;
+  touch-action: manipulation;
+  transition: none;
+  transform: none;
+}
+#shortcut-reminder button:hover { background: #ffffff18; }
+#shortcut-reminder dl { display: grid; grid-template-columns: 1fr auto; gap: 7px; margin: 0; font-size: 12px; }
+#shortcut-reminder dd { margin: 0; text-align: right; }
+#shortcut-reminder kbd { font: 500 11px 'Segoe UI', sans-serif; color: #ffffffcf; }
+.focus-mode #shortcut-reminder { display: none; }
+@media (max-height: 620px) {
+  #shortcut-reminder { top: 8px; left: 8px; padding-block: 10px; }
+  #shortcut-reminder dl { gap: 3px; }
+}

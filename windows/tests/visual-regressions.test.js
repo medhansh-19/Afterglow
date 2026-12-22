@@ -73,12 +73,12 @@ test("quiet drum hits over steady audio form distinct ribbons and then fade", ()
   assert.equal(detector.frame(1480), null);
 });
 
-test("Windows displays waves only in lyric gaps and gates synced waves on a beat", () => {
+test("Windows displays waves only in lyric gaps and keeps a baseline between beats", () => {
   const pulse = { pulse: .8, bands: Array(32).fill(.08) };
   assert.equal(windowsWaveMode(true, ["lyrics"], false, null), null);
   assert.equal(windowsWaveMode(true, ["lyrics"], true, pulse), null);
   assert.equal(windowsWaveMode(true, [], false, null), "standard");
-  assert.equal(windowsWaveMode(true, [], true, null), null);
+  assert.equal(windowsWaveMode(true, [], true, null), "standard");
   assert.equal(windowsWaveMode(true, [], true, pulse), "beat");
   assert.equal(windowsWaveMode(false, [], false, null), null);
   assert.equal(windowsWaveMode(false, [], true, pulse), null);

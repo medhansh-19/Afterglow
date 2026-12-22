@@ -51,6 +51,21 @@ with sync_playwright() as p:
  assert page.locator('#time').inner_text()!='11:43'
  page.evaluate("fixture.emit('display-state',{playing:false,sample:{position:706,duration:1153,playing:false,rate:1}})")
  expect(page.locator('#time')).to_have_text('11:46');page.wait_for_timeout(1200);expect(page.locator('#time')).to_have_text('11:46')
+ # A provider may extend the line through the break even when the last word has ended.
+ for sync in [False, True]:
+  for position, visible in [(706.5,False),(708.5,True),(710.5,False)]:
+   page.evaluate("""([position,sync])=>fixture.emit('display-state',{
+    playing:true,beatEnabled:sync,audioActive:false,settings:{motion:true},
+    sample:{position,duration:1153,rate:0.001,playing:true},
+    lyrics:[{time:706,end:710,text:'Light',words:[{text:'Light',time:706,end:707}]},
+            {time:710,end:712,text:'Returns'}]})""",[position,sync])
+   page.wait_for_timeout(180)
+   bright=page.locator('#waves').evaluate("""c=>{
+    const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+    for(let i=1;i<data.length;i+=4) if(data[i]>90)return true;
+    return false;
+   }""")
+   assert bright==visible,(position,sync,bright)
  # Beats must still change the ribbons when ambient flowing animation is off.
  page.evaluate("fixture.emit('display-state',{playing:true,audioActive:true,beatEnabled:true,sample:{position:706,duration:1153,rate:1,playing:true},lyrics:[],settings:{motion:false}})")
  page.wait_for_timeout(200)

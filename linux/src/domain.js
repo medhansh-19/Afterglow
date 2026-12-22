@@ -345,12 +345,21 @@ function displayEnd(lines, index, duration) {
   return end;
 }
 
+function windowsVocalEnd(lines, index, duration) {
+  const end = displayEnd(lines, index, duration);
+  const last = lines[index].words?.at(-1);
+  return last && last.end > last.time ? Math.min(end, last.end) : end;
+}
+
 // Resolve the whole break from the media clock so seeking gives the same scene.
 export function resolveWindowsScene(lines, time, estimated, duration) {
-  const scene = resolveLine(lines, time, estimated, duration);
+  let scene = resolveLine(lines, time, estimated, duration);
+  if (scene.words.length && time >= windowsVocalEnd(lines, scene.index, duration)) {
+    scene = { index: -1, active: -1, words: [] };
+  }
   if (scene.words.length) {
     const line = lines[scene.index];
-    const end = displayEnd(lines, scene.index, duration);
+    const end = windowsVocalEnd(lines, scene.index, duration);
     const nextWord = line.words?.find(word => word.time > time);
     const remaining = Math.min(end, nextWord?.time ?? end) - time;
     const average = (end - line.time) / prepareLine(line).tokens.length;
@@ -363,7 +372,7 @@ export function resolveWindowsScene(lines, time, estimated, duration) {
   let previous = next - 1;
   while (previous >= 0 && !vocal(lines[previous])) previous--;
   while (next < lines.length && !vocal(lines[next])) next++;
-  const start = previous < 0 ? 0 : displayEnd(lines, previous, duration);
+  const start = previous < 0 ? 0 : windowsVocalEnd(lines, previous, duration);
   const stop = lines[next]?.time ?? (duration || Infinity);
   if (previous >= 0 && next < lines.length && stop - start < 1 - 1e-9) {
     const held = resolveLine(lines, start - .000001, estimated, duration);

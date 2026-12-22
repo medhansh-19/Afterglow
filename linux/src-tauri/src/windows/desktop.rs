@@ -12,7 +12,7 @@ use windows::{
     core::{w, BOOL},
     Win32::{
         Foundation::{COLORREF, HWND, LPARAM, POINT, WPARAM},
-        Graphics::Gdi::ScreenToClient,
+        Graphics::{Dwm::*, Gdi::ScreenToClient},
         UI::{HiDpi::*, WindowsAndMessaging::*},
     },
 };
@@ -175,6 +175,8 @@ fn create(app: &tauri::AppHandle, label: &str, host: Host, screen: &Screen) -> R
             .title("Afterglow Wallpaper")
             .visible(false)
             .decorations(false)
+            .shadow(false)
+            .resizable(false)
             .background_color(tauri::window::Color(9, 9, 11, 255))
             .skip_taskbar(true)
             .focused(false)
@@ -188,6 +190,19 @@ fn create(app: &tauri::AppHandle, label: &str, host: Host, screen: &Screen) -> R
     let outcome = (|| -> Result<(), String> {
         let native = HWND(wallpaper.hwnd().map_err(|e| e.to_string())?.0);
         unsafe {
+            // Suppress the Windows 11 compositor outline before attaching to Explorer.
+            // Older Windows builds ignore these attributes.
+            for (attribute, value) in [
+                (DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE),
+                (DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND.0 as u32),
+            ] {
+                let _ = DwmSetWindowAttribute(
+                    native,
+                    attribute,
+                    std::ptr::from_ref(&value).cast(),
+                    std::mem::size_of::<u32>() as u32,
+                );
+            }
             let style = GetWindowLongPtrW(native, GWL_STYLE) as u32;
             SetWindowLongPtrW(
                 native,

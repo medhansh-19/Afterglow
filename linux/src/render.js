@@ -94,7 +94,7 @@ export function renderer(canvas, graph, clock) {
     const waveMode = isWindows ? windowsWaveMode(playing, line.words, beatEnabled, beat) : null;
     const fade = settings.motion && !reduced;
     const waveOpacity = fade ? (line.waveOpacity ?? 1) : 1;
-    const pulse = waveMode === "beat" ? beat.pulse : .64;
+    const pulse = waveMode === "beat" ? .64 + .36 * beat.pulse : .64;
     const mesh = isWindows
       ? (waveMode ? windowsWaves(w, h, waveMode === "beat" ? beat.bands : [], pulse, settings.motion && !reduced, now, (settings.waveAmplitude ?? 100) / 100) : [])
       : ribbonMesh({

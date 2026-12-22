@@ -33,6 +33,14 @@ with sync_playwright() as p:
         if tab == "help": return
         if tab in ["lyrics", "cards", "advanced", "capture"]: page.locator(".other-tools summary").click()
         page.locator(f'[data-tab="{tab}"]').last.click()
+    reminder = page.locator("#shortcut-reminder")
+    expect(reminder).to_be_visible()
+    expect(reminder).to_contain_text("Ctrl + Shift + D")
+    reminder.get_by_role("button", name="Dismiss shortcuts").click(position={"x": 6, "y": 12})
+    assert reminder.count() == 0
+    page.keyboard.press("Control+k")
+    expect(page.locator("#panel")).to_be_visible()
+    page.locator("#done-panel").click()
     expect(page.locator(".brand")).to_have_count(0)
     expect(page.locator(".top-actions button")).to_have_count(1)
     expect(page.locator(".top-actions #controls")).to_be_visible()

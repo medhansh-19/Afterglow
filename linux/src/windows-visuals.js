@@ -82,8 +82,7 @@ export function createWindowsBeat() {
 
 export function windowsWaveMode(playing, words, beatEnabled, beat) {
   if (!playing || words.length) return null;
-  if (!beatEnabled) return "standard";
-  return beat ? "beat" : null;
+  return beatEnabled && beat ? "beat" : "standard";
 }
 
 export function windowsWaves(width, height, bands, pulse, animate, now, gain = 1) {

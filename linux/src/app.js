@@ -49,6 +49,25 @@ let lastPublish = 0,
 $("#app").innerHTML =
   `<main class="stage"><canvas id="waves" aria-hidden="true"></canvas><header class="topbar">${isWindows ? "" : `<span class="brand">afterglow<span>${platformName.toUpperCase()} PREVIEW</span></span>`}<div class="top-actions"><button id="controls" aria-label="${isWindows ? 'Appearance' : 'Controls'}" aria-haspopup="dialog" title="${isWindows ? 'Appearance' : 'Controls'} (Ctrl+K)">${isWindows ? 'Appearance' : 'Controls'} <span>⌃K</span></button></div></header><div id="clock" class="clock"></div><div id="graph" class="graph" role="img"></div><div id="plain-text" class="plain-display"></div><section id="welcome" class="welcome"><span class="eyebrow">YOUR MUSIC, IN A DIFFERENT LIGHT</span><h1>Put on a song.<br><em>Stay a little longer.</em></h1><p>Connect a music player to bring its words,<br>colors and movement into the room.</p><div class="welcome-actions"><button class="primary" id="connect">Connect a player</button><button id="demo">Try the silent demo</button></div><p class="preview-note">${native ? (isWindows ? "Spotify, Apple Music and Windows media players · Audio stays on this computer" : "Spotify and other MPRIS players · Audio stays on this computer") : `Browser preview · Install the ${platformName} app to connect your music`}</p></section>${listeningFooter()}<img id="artwork" alt="" hidden><span id="lyric-source" hidden></span><div id="notice" class="notice" role="status" hidden><span id="notice-text"></span><button id="dismiss-notice" aria-label="Dismiss notification">×</button></div><button id="exit-focus" hidden>Exit Focus · Esc</button></main><dialog id="panel" aria-labelledby="panel-title"><header class="panel-header"><div><span class="eyebrow">AFTERGLOW</span><h2 id="panel-title">Controls</h2><p id="panel-subtitle" hidden>A little color. A little atmosphere.</p></div><span class="panel-wordmark" aria-hidden="true">afterglow</span><button id="close-panel" aria-label="Close controls">✕</button></header><nav class="tabs" aria-label="Controls"><button data-tab="player">Player</button><button data-tab="appearance">Appearance</button><button data-tab="lyrics">Lyrics</button><button data-tab="collections">Collections</button><button data-tab="cards">Lyric cards</button><button data-tab="audio">Beat sync</button><button data-tab="help">Help</button></nav><div class="mode-controls" aria-label="Display mode"><button id="focus" title="Focus Mode (Ctrl+Shift+F)">Focus</button><button id="desktop" title="Desktop Mode (Ctrl+Shift+D)">Desktop</button><button id="fullscreen" title="Full screen (Ctrl+F)">Full screen</button><button id="capture-screen">Save screenshot…</button></div><div id="player-transport" class="transport" aria-label="Playback controls"><button data-transport="previous" aria-label="Previous track">${transportIcons.previous}</button><button data-transport="toggle" id="play" aria-label="Play or pause">${transportIcons.play}</button><button data-transport="next" aria-label="Next track">${transportIcons.next}</button><button data-transport="stop" aria-label="Stop playback">${transportIcons.stop}</button><button id="save-song" aria-label="Save song to a collection">♡</button></div><p id="library-warning" role="status" hidden></p><div id="panel-body"></div><footer class="panel-footer"><span id="beat-state" role="status">Beat sync off</span><button id="appearance-help" aria-haspopup="dialog">Help</button><button id="reset-appearance" hidden title="Reset appearance; keep your wallpaper and saved colors">Reset</button><button id="done-panel">Done</button></footer></dialog><dialog id="utility-panel" aria-labelledby="utility-title"><header class="utility-header"><h2 id="utility-title">Afterglow</h2><button id="close-utility" aria-label="Close settings panel">×</button></header><div id="utility-transport-slot" hidden></div><div id="utility-body"></div><footer class="utility-footer"><button id="done-utility">Done</button></footer></dialog><input type="file" id="import-file" accept=".lrc,.txt,.yaml,.yml" hidden><input type="file" id="wallpaper-file" accept="image/png,image/jpeg,image/webp" hidden>`;
 if (isWindows) $("#utility-transport-slot").append($("#player-transport"));
+if (isWindows) {
+  const shortcuts = [
+    ["Appearance", "Ctrl + K"],
+    ["Desktop mode", "Ctrl + Shift + D"],
+    ["Focus mode", "Ctrl + Shift + F"],
+    ["Full screen", "Ctrl + F"],
+    ["Beat Sync", "Ctrl + Shift + B"],
+    ["Save lyric map", "Ctrl + Shift + M"],
+    ["Play / pause", "Space"],
+  ];
+  const reminder = document.createElement("aside");
+  reminder.id = "shortcut-reminder";
+  reminder.setAttribute("aria-labelledby", "shortcut-heading");
+  reminder.innerHTML = `<h2 id="shortcut-heading">Keyboard shortcuts</h2>
+    <button type="button" aria-label="Dismiss shortcuts" title="Dismiss shortcuts">&#215;</button>
+    <dl>${shortcuts.map(([name, keys]) => `<dt>${name}</dt><dd><kbd>${keys}</kbd></dd>`).join("")}</dl>`;
+  reminder.querySelector("button").addEventListener("click", () => reminder.remove());
+  $(".stage").append(reminder);
+}
 let utilityReturnFocus = "appearance-help";
 let library = newLibrary(),
   persistenceReady = false,
@@ -588,6 +607,7 @@ function updatePanelTint(color) {
   panelColor = color;
   const colors = appearanceSky(color);
   colors.forEach((value, i) => {
+    $("#shortcut-reminder")?.style.setProperty(`--glass-${i}`, value);
     $("#panel").style.setProperty(`--glass-${i}`, value);
     $("#utility-panel").style.setProperty(`--glass-${i}`, value);
   });
@@ -1395,7 +1415,7 @@ function tick(now) {
   );
   if ((document.hidden && !desktop) || sleeping) return;
   const settings = effective();
-  if ($("#panel").open) updatePanelTint(settings.color);
+  if ($("#panel").open || $("#shortcut-reminder")) updatePanelTint(settings.color);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const interval = isWindows && sample?.playing
     ? (onBattery ? 30 : 15)
@@ -1434,7 +1454,7 @@ function tick(now) {
     captureActive && (!reduced || isWindows) && liveAudio === audio ? audioRevision : 0,
   ].join(":");
   const waveAnimating = sample?.playing && (isWindows
-    ? !lastLine.words.length && (beatEnabled ? captureActive : settings.motion && !reduced)
+    ? !lastLine.words.length && (captureActive || (settings.motion && !reduced))
     : settings.motion);
   if (waveAnimating || signature !== lastRender) {
     visual.draw(now, {
