@@ -1,8 +1,18 @@
 # Afterglow
 
+```text
+             people           listen
+                *                *
+              /   \            /   \
+     For *---/     \          /     \---* to          * lyrics
+                    \        /           \           /
+                     *------/             \----*----/
+                    who                       the
+```
+
 **A desktop lyric visualizer and live wallpaper for macOS and Windows, with a Linux preview.**
 
-Follow Spotify or Apple Music playback on macOS and Windows as synchronized lyrics form a graph. During instrumental breaks, the graph gives way to flowing waves lit by colors from the album artwork.
+Play a song in Spotify or Apple Music and watch its synchronized lyrics form a constellation. During instrumental breaks, flowing waves take on the colors of the album artwork.
 
 [**Download for macOS**][mac-release] · [**Download for Windows**][windows-release] · [Linux preview][linux-release] · [**Try the browser demo**][demo] · [All releases][releases] · [Changelog](CHANGELOG.md)
 
@@ -28,7 +38,7 @@ The Mac release supports **macOS 14 or later** on Apple Silicon and Intel. To us
 
 ### Windows
 
-The Windows preview targets **Windows 11 x64** and uses **Microsoft Edge WebView2**. The installer can download WebView2 if needed and bundles the lyric engine and its runtime.
+Afterglow supports **Windows 11 x64**. The installer includes the lyric engine and its runtime and can download **Microsoft Edge WebView2** if needed.
 
 1. Run `Afterglow_0.2.4_x64-setup.exe` from the [Windows release][windows-release].
 2. Start a song in Spotify, Apple Music for Windows, or another player that publishes a Windows media session.
