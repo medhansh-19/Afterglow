@@ -7,7 +7,7 @@ import {
   readLibrary,
   recordingKey,
   positionAt,
-  resolveLine,
+  resolveLine, resolveWindowsScene,
   appearance,
   colorCollection,
   collectionName,
@@ -23,10 +23,11 @@ import { renderer } from "./render";
 import { createLyricRetries } from "./lyric-retry";
 const lyricRetries = createLyricRetries();
 import { appearanceSky } from "./appearance-sky";
+import { appearancePanel } from "./appearance-panel";
+import { collectionPicker, audioGuide, helpSheet, sheetTitles } from "./settings-sheets";
 import { createNotice } from "./notice";
 import { listeningFooter, updateFooter } from "./listening-footer";
-import { matchingAudioStream, audioStatus } from "./audio-source";
-import { CLOCK_STYLES, WINDOWS_CLOCK_STYLES } from "./clock-preview";
+import { matchingAudioStream, audioStatus, audioPlayerKey, rememberAudioSource } from "./audio-source";
 
 const $ = (s) => document.querySelector(s);
 const transportIcons = {
@@ -46,7 +47,9 @@ let lastPublish = 0,
   revision = 0,
   lastRender = "";
 $("#app").innerHTML =
-  `<main class="stage"><canvas id="waves" aria-hidden="true"></canvas><header class="topbar">${isWindows ? "" : `<span class="brand">afterglow<span>${platformName.toUpperCase()} PREVIEW</span></span>`}<div class="top-actions"><button id="controls" aria-label="Controls" aria-haspopup="dialog" title="Controls (Ctrl+K)">Controls <span>⌃K</span></button></div></header><div id="clock" class="clock"></div><div id="graph" class="graph" role="img"></div><div id="plain-text" class="plain-display"></div><section id="welcome" class="welcome"><span class="eyebrow">YOUR MUSIC, IN A DIFFERENT LIGHT</span><h1>Put on a song.<br><em>Stay a little longer.</em></h1><p>Connect a music player to bring its words,<br>colors and movement into the room.</p><div class="welcome-actions"><button class="primary" id="connect">Connect a player</button><button id="demo">Try the silent demo</button></div><p class="preview-note">${native ? (isWindows ? "Spotify, Apple Music and Windows media players · Audio stays on this computer" : "Spotify and other MPRIS players · Audio stays on this computer") : `Browser preview · Install the ${platformName} app to connect your music`}</p></section>${listeningFooter()}<img id="artwork" alt="" hidden><span id="lyric-source" hidden></span><div id="notice" class="notice" role="status" hidden><span id="notice-text"></span><button id="dismiss-notice" aria-label="Dismiss notification">×</button></div><button id="exit-focus" hidden>Exit Focus · Esc</button></main><dialog id="panel" aria-labelledby="panel-title"><header class="panel-header"><div><span class="eyebrow">AFTERGLOW</span><h2 id="panel-title">Controls</h2><p id="panel-subtitle" hidden>A little color. A little atmosphere.</p></div><button id="close-panel" aria-label="Close controls">✕</button></header><nav class="tabs" aria-label="Controls"><button data-tab="player">Player</button><button data-tab="appearance">Appearance</button><button data-tab="lyrics">Lyrics</button><button data-tab="collections">Collections</button><button data-tab="cards">Lyric cards</button><button data-tab="audio">Beat sync</button><button data-tab="help">Help</button></nav><div class="mode-controls" aria-label="Display mode"><button id="focus" title="Focus Mode (Ctrl+Shift+F)">Focus</button><button id="desktop" title="Desktop Mode (Ctrl+Shift+D)">Desktop</button><button id="fullscreen" title="Full screen (Ctrl+F)">Full screen</button><button id="capture-screen">Save screenshot…</button></div><div id="player-transport" class="transport" aria-label="Playback controls"><button data-transport="previous" aria-label="Previous track">${transportIcons.previous}</button><button data-transport="toggle" id="play" aria-label="Play or pause">${transportIcons.play}</button><button data-transport="next" aria-label="Next track">${transportIcons.next}</button><button data-transport="stop" aria-label="Stop playback">${transportIcons.stop}</button><button id="save-song" aria-label="Save song to a collection">♡</button></div><p id="library-warning" role="status" hidden></p><div id="panel-body"></div><footer class="panel-footer"><span id="beat-state" role="status">Beat sync off</span><button id="done-panel">Done</button></footer></dialog><input type="file" id="import-file" accept=".lrc,.txt,.yaml,.yml" hidden><input type="file" id="wallpaper-file" accept="image/png,image/jpeg,image/webp" hidden>`;
+  `<main class="stage"><canvas id="waves" aria-hidden="true"></canvas><header class="topbar">${isWindows ? "" : `<span class="brand">afterglow<span>${platformName.toUpperCase()} PREVIEW</span></span>`}<div class="top-actions"><button id="controls" aria-label="${isWindows ? 'Appearance' : 'Controls'}" aria-haspopup="dialog" title="${isWindows ? 'Appearance' : 'Controls'} (Ctrl+K)">${isWindows ? 'Appearance' : 'Controls'} <span>⌃K</span></button></div></header><div id="clock" class="clock"></div><div id="graph" class="graph" role="img"></div><div id="plain-text" class="plain-display"></div><section id="welcome" class="welcome"><span class="eyebrow">YOUR MUSIC, IN A DIFFERENT LIGHT</span><h1>Put on a song.<br><em>Stay a little longer.</em></h1><p>Connect a music player to bring its words,<br>colors and movement into the room.</p><div class="welcome-actions"><button class="primary" id="connect">Connect a player</button><button id="demo">Try the silent demo</button></div><p class="preview-note">${native ? (isWindows ? "Spotify, Apple Music and Windows media players · Audio stays on this computer" : "Spotify and other MPRIS players · Audio stays on this computer") : `Browser preview · Install the ${platformName} app to connect your music`}</p></section>${listeningFooter()}<img id="artwork" alt="" hidden><span id="lyric-source" hidden></span><div id="notice" class="notice" role="status" hidden><span id="notice-text"></span><button id="dismiss-notice" aria-label="Dismiss notification">×</button></div><button id="exit-focus" hidden>Exit Focus · Esc</button></main><dialog id="panel" aria-labelledby="panel-title"><header class="panel-header"><div><span class="eyebrow">AFTERGLOW</span><h2 id="panel-title">Controls</h2><p id="panel-subtitle" hidden>A little color. A little atmosphere.</p></div><span class="panel-wordmark" aria-hidden="true">afterglow</span><button id="close-panel" aria-label="Close controls">✕</button></header><nav class="tabs" aria-label="Controls"><button data-tab="player">Player</button><button data-tab="appearance">Appearance</button><button data-tab="lyrics">Lyrics</button><button data-tab="collections">Collections</button><button data-tab="cards">Lyric cards</button><button data-tab="audio">Beat sync</button><button data-tab="help">Help</button></nav><div class="mode-controls" aria-label="Display mode"><button id="focus" title="Focus Mode (Ctrl+Shift+F)">Focus</button><button id="desktop" title="Desktop Mode (Ctrl+Shift+D)">Desktop</button><button id="fullscreen" title="Full screen (Ctrl+F)">Full screen</button><button id="capture-screen">Save screenshot…</button></div><div id="player-transport" class="transport" aria-label="Playback controls"><button data-transport="previous" aria-label="Previous track">${transportIcons.previous}</button><button data-transport="toggle" id="play" aria-label="Play or pause">${transportIcons.play}</button><button data-transport="next" aria-label="Next track">${transportIcons.next}</button><button data-transport="stop" aria-label="Stop playback">${transportIcons.stop}</button><button id="save-song" aria-label="Save song to a collection">♡</button></div><p id="library-warning" role="status" hidden></p><div id="panel-body"></div><footer class="panel-footer"><span id="beat-state" role="status">Beat sync off</span><button id="appearance-help" aria-haspopup="dialog">Help</button><button id="reset-appearance" hidden title="Reset appearance; keep your wallpaper and saved colors">Reset</button><button id="done-panel">Done</button></footer></dialog><dialog id="utility-panel" aria-labelledby="utility-title"><header class="utility-header"><h2 id="utility-title">Afterglow</h2><button id="close-utility" aria-label="Close settings panel">×</button></header><div id="utility-transport-slot" hidden></div><div id="utility-body"></div><footer class="utility-footer"><button id="done-utility">Done</button></footer></dialog><input type="file" id="import-file" accept=".lrc,.txt,.yaml,.yml" hidden><input type="file" id="wallpaper-file" accept="image/png,image/jpeg,image/webp" hidden>`;
+if (isWindows) $("#utility-transport-slot").append($("#player-transport"));
+let utilityReturnFocus = "appearance-help";
 let library = newLibrary(),
   persistenceReady = false,
   saveTimer,
@@ -78,7 +81,7 @@ let library = newLibrary(),
   captureQueue = Promise.resolve(),
   focused = false,
   desktop = false,
-  panelTab = "player",
+  panelTab = isWindows ? "appearance" : "player",
   draft = {},
   albumColor = null,
   lastDraw = 0,
@@ -126,7 +129,7 @@ function notice(text, error = false) {
   notifications.show(String(text || ""), error ? 8000 : 5000);
 }
 function placeNotice() {
-  ($("#panel").open ? $("#panel") : $(".stage")).append($("#notice"));
+  ($("#utility-panel").open ? $("#utility-panel") : $("#panel").open ? $("#panel") : $(".stage")).append($("#notice"));
 }
 $("#notice").addEventListener("pointerenter", () => notifications.pause());
 $("#notice").addEventListener("pointerleave", () => notifications.resume());
@@ -228,6 +231,7 @@ async function selectTrack(next) {
     }
   }
   trackUI();
+  if (changed && $("#panel").open && panelTab === "appearance") renderPanel();
   syncCapture();
 }
 async function fetchArtwork(next) {
@@ -242,6 +246,12 @@ async function fetchArtwork(next) {
       if (generation !== artworkGeneration) return;
       $("#artwork").src = uri;
       $("#artwork").hidden = false;
+      if ($("#appearance-artwork")) {
+        $("#appearance-artwork").src = uri;
+        $("#appearance-artwork").hidden = false;
+        $("#album-cover-placeholder").hidden = true;
+        $("#album-artwork-status").textContent = "Colors matched to the album cover.";
+      }
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = isWindows ? 64 : 32;
       const ctx = canvas.getContext("2d");
@@ -448,8 +458,9 @@ async function syncCapture() {
     if (audioIndex == null) {
       const streams = await call("audio_streams");
       if (generation !== captureGeneration) return;
+      audioBinary ||= library.audioSources[audioPlayerKey(track)] || null;
       const source = matchingAudioStream(streams, track, audioBinary);
-      if (!source) throw Error("Choose your player’s audio stream in Beat sync settings. Afterglow will not guess between multiple processes.");
+      if (!source) throw Error("Choose your player below. Afterglow will not guess between multiple audio processes.");
       audioIndex = source.index;
       audioBinary = source.binary;
     }
@@ -460,6 +471,8 @@ async function syncCapture() {
     if (generation !== captureGeneration) return;
     captureActive = true;
     audioError = "";
+    if (isWindows && rememberAudioSource(library, track, audioBinary)) persist();
+    if (panelTab === "audio") listAudio();
     if (
       sleeping || !sample?.playing ||
       (!desktop && !(isWindows && desktopTransition) && document.hidden) ||
@@ -521,22 +534,35 @@ async function toggleDesktop() {
 function updateAudioStatus(now = performance.now()) {
   const status = audioStatus({ enabled: beatEnabled, pending: capturePending, active: captureActive, playing: !!sample?.playing, sleeping, visible: desktop || !document.hidden, now, lastFrame: audioLastFrame, lastSignal: audioLastSignal, started: audioStarted, error: audioError });
   $("#beat-state").textContent = status;
-  if ($("#appearance-beat-state")) $("#appearance-beat-state").textContent = status.replace(/^Beat sync[ ·]*/, "");
-  const toggle = $("#beat-sync");
-  if (toggle) toggle.checked = beatEnabled;
+  if ($("#appearance-beat-state")) { $("#appearance-beat-state").textContent = status.replace(/^Beat sync[ ·]*/, ""); $("#appearance-beat-state").hidden = !beatEnabled; }
+  if ($("#audio-guide-status")) $("#audio-guide-status").textContent = status;
+  document.querySelectorAll("#beat-sync, #utility-beat-sync").forEach(toggle => { toggle.checked = beatEnabled; });
 }
 async function setBeatEnabled(enabled) {
   beatEnabled = enabled;
   wake();
   audioRetryAt = 0; audioError = "";
+  const remembered = library.audioSources[audioPlayerKey(track)];
   if (!enabled) { audioIndex = null; audioBinary = null; await stopCapture(); }
+  else if (isWindows && !remembered) openPanel("audio");
   await syncCapture();
+  if (enabled && isWindows && remembered && !captureActive && sample?.playing) openPanel("audio");
   updateAudioStatus();
 }
-function openPanel(tab = "player") {
+function closePanels() {
+  $("#utility-panel").close();
+  $("#panel").close();
+}
+function openPanel(tab = isWindows ? "appearance" : "player") {
+  if (isWindows && tab === "appearance") $("#utility-panel").close();
+  const secondary = isWindows && tab !== "appearance";
+  if (secondary && !$("#utility-panel").open) utilityReturnFocus = document.activeElement?.id || "appearance-help";
   panelTab = tab;
   renderPanel();
   if (!$("#panel").open) $("#panel").showModal();
+  if (secondary && !$("#utility-panel").open) $("#utility-panel").showModal();
+  $(secondary ? "#close-utility" : "#close-panel").focus({ preventScroll: true });
+  $("#panel-body").scrollTop = 0;
   placeNotice();
   syncCapture();
 }
@@ -553,28 +579,35 @@ function presetPicker(scope, value, includeAlbum = false) {
   return `<label>${scope === "clock" ? "Clock" : "Lyric"} color preset<select data-preset="${scope}">${option("custom", "custom", "Custom")}${includeAlbum ? option("album", value, "Album cover") : ""}${Object.entries(PRESET_COLORS).map(([name, color]) => option(color, value, name)).join("")}${library.colors.map((saved) => option(saved.color, value, saved.name)).join("")}</select></label>`;
 }
 function livePreview() {
-  return `<figure class="live-preview" aria-label="Current song preview"><canvas id="preview-waves" aria-hidden="true"></canvas><span class="preview-label">LIVE PREVIEW</span><div id="preview-clock" class="clock"></div><div id="preview-graph" class="graph" role="img"></div><figcaption>${e(track?.title || "Your music")}<small>${e(track?.artist || "Connect a player to preview its lyrics")}</small></figcaption></figure><p id="preview-status">Current song preview</p>`;
+  return `<figure class="live-preview" aria-label="Current song preview"><canvas id="preview-waves" aria-hidden="true"></canvas><span class="preview-label">${!track ? "PREVIEW" : sample?.playing ? "LIVE PREVIEW" : "PAUSED PREVIEW"}</span><span class="preview-wordmark" aria-hidden="true">afterglow</span><div id="preview-clock" class="clock"></div><div id="preview-graph" class="graph" role="img"></div><figcaption>${e(track?.title || "Your music")}<small>${e(track?.artist || "Connect a player to preview its lyrics")}</small></figcaption></figure><p id="preview-status">Current song preview</p>`;
 }
+const manualLyricColors = new Map();
 let panelColor = "";
 function updatePanelTint(color) {
   if (panelColor === color) return;
   panelColor = color;
   const colors = appearanceSky(color);
-  colors.forEach((value, i) => $("#panel").style.setProperty(`--glass-${i}`, value));
+  colors.forEach((value, i) => {
+    $("#panel").style.setProperty(`--glass-${i}`, value);
+    $("#utility-panel").style.setProperty(`--glass-${i}`, value);
+  });
   $("#panel").style.setProperty("--lyric-color", color);
+  $("#utility-panel").style.setProperty("--lyric-color", color);
   if ($("#current-color")) $("#current-color").textContent = color.toUpperCase();
   const album = effective().albumColor && !colorCollection(library, key)?.color || colorCollection(library, key)?.color === "album";
   $("#panel-body").querySelectorAll("[data-lyric-color]").forEach((button) => button.setAttribute("aria-pressed", String(!album && button.dataset.lyricColor === color.toLowerCase())));
 }
 function renderPanel() {
+  const utilityScroll = $("#utility-panel").dataset.sheet === panelTab ? $("#utility-body").scrollTop : 0;
   previewVisual?.dispose();
   previewVisual = null;
   lastPreviewDraw = 0;
   lastPreviewSignature = "";
   const s = effective();
-  $("#panel").dataset.tab = panelTab;
-  $("#panel-title").textContent = panelTab === "appearance" ? "Make it yours" : "Controls";
-  $("#panel-subtitle").hidden = panelTab !== "appearance";
+  $("#panel").dataset.tab = isWindows ? "appearance" : panelTab;
+  $("#panel-title").textContent = (isWindows || panelTab === "appearance") ? "Make it yours" : "Controls";
+  $("#panel-subtitle").hidden = !isWindows && panelTab !== "appearance";
+  $("#reset-appearance").hidden = !isWindows && panelTab !== "appearance";
   $("#panel-body").scrollTop = 0;
   updatePanelTint(s.color);
   $(".tabs")
@@ -588,11 +621,11 @@ function renderPanel() {
   const sections = {
     player: () =>
       `<h3>Your music player</h3><p>Open your player and start a song. Afterglow reads its ${isWindows ? "Windows media-session" : "MPRIS"} playback information locally.</p><div id="players-list" class="list">Finding players…</div><div class="button-row"><button id="refresh-players">Refresh players</button><button id="try-demo">Try silent demo</button>${track ? '<button id="disconnect">Disconnect</button>' : ""}</div>`,
-    appearance: () => {
-      const active = colorCollection(library, key);
-      const album = active?.color === "album" || (!active?.color && s.albumColor);
-      return `<div class="appearance-layout"><div class="appearance-preview-column">${livePreview()}<section><h3>Wallpaper</h3><div class="button-row"><button id="choose-wallpaper">Choose image…</button><button id="clear-wallpaper" ${s.wallpaper ? "" : "disabled"}>Remove</button></div><label>Opacity<input type="range" data-setting="opacity" min="0" max="1" step=".05" value="${s.opacity}"></label></section><section><h3>Keep this song’s mood</h3><p>Save this appearance for the current recording.</p><div class="button-row"><button id="save-scene" ${!track ? "disabled" : ""}>${library.scenes[key] ? "Update" : "Save"} scene for this song</button><button id="remove-scene" ${!library.scenes[key] ? "disabled" : ""}>Remove song scene</button></div><div class="button-row"><button id="capture-map" ${!track ? "disabled" : ""}>Export lyric map</button><button id="copy-map" ${!track ? "disabled" : ""}>Copy lyric map</button></div></section></div><div class="appearance-controls-column"><section><h3>Lyric color <small id="current-color">${e(s.color.toUpperCase())}</small></h3>${active?.color ? `<p>Editing ${e(active.name)}’s color for all its songs.</p>` : ""}${toggle("albumColor", "Use album colors", album)}<div class="preset-swatches" aria-label="Lyric colors">${Object.entries(PRESET_COLORS).map(([name, value]) => `<button data-lyric-color="${value}" style="--swatch:${value}" aria-label="${e(name)}" aria-pressed="${!album && s.color.toLowerCase() === value}" title="${e(name)}"></button>`).join("")}</div><div class="color-edit-row"><label>Custom color<input type="color" data-setting="tint" value="${e(s.color)}"></label>${presetPicker("lyrics", album ? "album" : s.color, true)}</div><h4>Your colors</h4><div class="swatches">${library.colors.map((c, i) => `<div><button data-color="${i}" style="--swatch:${e(c.color)}" title="${e(c.name)}">${e(c.name)}</button><label>Color name<input data-color-name="${i}" value="${e(c.name)}" maxlength="40"></label><button data-delete-swatch="${i}" aria-label="Delete ${e(c.name)} color">×</button></div>`).join("")}</div><div class="save-color-row"><label>Color name<input id="saved-color-name" maxlength="40" placeholder="Name this color"></label><button id="save-color">Save this color</button></div></section><section><h3>On your screen</h3>${toggle("clock", "Show clock", s.clock)}${toggle("motion", isWindows ? "Animate waves" : "Flowing animation", s.motion)}<label class="toggle"><span>Beat sync</span><input id="beat-sync" type="checkbox" role="switch" ${beatEnabled ? "checked" : ""} ${!track || demo ? "disabled" : ""}></label><div class="setting-row"><button id="configure-audio">${audioIndex == null ? "Set up…" : "Settings…"}</button><span id="appearance-beat-state">${captureActive ? "Listening" : audioIndex == null ? "Off" : "Paused"}</span></div>${select("marker", "Word marker", ["diamond", "circle", "triangle", "star", "octagon", "rectangle", "sparkle"], s.marker)}<label>Custom emoji<input data-setting="emoji" value="${e(s.emoji)}" maxlength="12"></label><label>Word size<input type="range" data-setting="fontSize" min="22" max="60" value="${s.fontSize}"></label>${toggle("estimatedWords", "Estimate word progression", s.estimatedWords)}${toggle("chorusMemory", "Remember chorus arrangements", s.chorusMemory)}</section><section class="clock-settings"><h3>Clock</h3>${isWindows ? `<p class="clock-theme"><span aria-hidden="true"></span>Matches the current lyric color</p><div class="form-grid">${select("clockStyle", "Clock style", WINDOWS_CLOCK_STYLES, s.clockStyle)}${select("format", "Hour format", ["System", "12", "24"], s.format)}</div>` : `<div class="form-grid"><label>Clock color<input type="color" data-setting="clockColor" value="${e(s.clockColor)}"></label>${presetPicker("clock", s.clockColor)}${select("clockStyle", "Clock style", CLOCK_STYLES, s.clockStyle)}${select("format", "Hour format", ["System", "12", "24"], s.format)}</div>${toggle("clockFollowsLyrics", "Clock follows lyric color", s.clockFollowsLyrics)}`}${toggle("seconds", "Show seconds", s.seconds)}${toggle("date", "Show date", s.date)}<label>Clock size<input type="range" data-setting="clockSize" min="70" max="140" value="${s.clockSize}"></label></section><div class="button-row"><button id="reset-appearance">Reset default appearance</button></div></div></div>`;
-    },
+    appearance: () => appearancePanel({
+      s, active: colorCollection(library, key), track, hasScene: !!library.scenes[key],
+      colors: library.colors, collections: library.collections, artwork: $("#artwork").hidden ? null : $("#artwork").src,
+      beatEnabled, demo, audioIndex, captureActive, isWindows, livePreview, toggle, select, presetPicker,
+    }),
     lyrics: () =>
       `<h3>Lyrics & timing</h3><p>${e($("#lyric-source").textContent || "Connect a player first.")}</p><label>Adjustment: ${Number(library.timing[key] || 0).toFixed(1)} s<input type="range" id="timing" min="-5" max="5" step=".1" value="${library.timing[key] || 0}" ${!track ? "disabled" : ""}></label><p>Positive values display lyrics later. Word timestamps are preserved; estimated progression is used only when enabled.</p><div class="button-row"><button id="retry-lyrics" ${!track ? "disabled" : ""}>Retry synced lyrics</button><button id="import-lyrics" ${!track ? "disabled" : ""}>Import LRC, TXT or YAML</button><button id="remove-import" ${!(library.imports[key] || library.matches[key]) ? "disabled" : ""}>Use online lyrics</button></div>${toggle("allowTimedFallback", "Use Karalyr and NetEase backups", s.allowTimedFallback)}${toggle("allowPlainFallback", "Allow untimed lyrics.ovh fallback", s.allowPlainFallback)}${documentLyrics?.alternatives?.length ? `<h3>Choose another recording</h3>${documentLyrics.alternatives.map((a, i) => `<button class="list-row" data-alternative="${i}">${e(a.title)} · ${e(a.artist)} · ${timeLabel(a.duration)}</button>`).join("")}` : ""}<div class="lyric-list">${(documentLyrics?.lines || []).map((l, i) => `<button class="lyric-row" data-line="${i}"><time>${timeLabel(l.time)}</time><span>${e(l.text || "Instrumental")}</span></button>`).join("") || `<p class="plain-lyrics">${e(documentLyrics?.plainText || "No lyrics loaded.")}</p>`}</div>`,
     collections: () =>
@@ -619,7 +652,23 @@ function renderPanel() {
     help: () =>
       `<h3>Afterglow for ${platformName}</h3><button id="enable-shortcuts">Enable global shortcuts</button>${isWindows ? '<button id="disable-shortcuts">Disable global shortcuts</button>' : ""}<p id="shortcut-status">${isWindows ? "Ctrl+Shift+F/D/B/A/M are registered when Afterglow starts. Unavailable keys are reported here." : "Your desktop will ask you to approve the bindings."}</p><p>This is a development preview. The Mac app remains available separately. ${platformName} desktop integration is still being validated.</p><dl><dt>Open controls</dt><dd>Ctrl+K</dd><dt>Focus Mode</dt><dd>Ctrl+Shift+F</dd><dt>Desktop Mode</dt><dd>Ctrl+Shift+D</dd><dt>Beat sync settings</dt><dd>Ctrl+Shift+B</dd><dt>Appearance</dt><dd>Ctrl+Shift+A</dd><dt>Export lyric map</dt><dd>Ctrl+Shift+M</dd></dl><p>${isWindows ? "Global shortcuts start with Afterglow. If a key is taken, free it in the other app and choose Enable global shortcuts to retry." : "These shortcuts work while Afterglow is focused. To use them globally on your desktop, bind the installed application with <code>--action focus</code>, <code>--action desktop</code>, <code>--action beats</code>, <code>--action appearance</code>, or <code>--action capture</code> in your desktop’s keyboard settings."}</p><p>${isWindows ? "Desktop mode places a separate click-through view behind desktop icons on the current monitor. Explorer restarts and monitor changes still need hardware testing." : "Desktop mode uses X11 desktop windows or Wayland Layer Shell on compatible KDE/wlroots compositors. GNOME Wayland needs separate integration. Desktop behavior is still being validated."} Passive screenshot detection is not available in this preview; use Export lyric map.</p><p>${isWindows ? "Players must publish Windows media sessions. Beat sync uses a selected process tree on Windows 11; a browser tree may include multiple tabs. Choose the player process explicitly. Protected audio may be silent." : "Apple Music on Linux depends on browser MPRIS support. The browser may expose audio for multiple tabs as one stream."}</p><p>Metadata is sent only to enabled lyric providers. Artwork is fetched from the player’s artwork host. Collections, scenes, wallpapers and imports stay on this computer.</p>`,
   };
-  $("#panel-body").innerHTML = (panelTab === "collections" ? livePreview() : "") + sections[panelTab]();
+  if (isWindows) {
+    sections["collection-manager"] = sections.collections;
+    sections.collections = () => collectionPicker(library, track, key);
+    sections.help = helpSheet;
+    sections.audio = () => audioGuide({ track, demo, enabled: beatEnabled });
+    sections.advanced = () => `<label>Custom emoji<input data-setting="emoji" value="${e(s.emoji)}" maxlength="12"></label><label>Word size<input type="range" data-setting="fontSize" min="22" max="60" value="${s.fontSize}"></label>${toggle("estimatedWords", "Estimate word progression", s.estimatedWords)}${toggle("chorusMemory", "Remember chorus arrangements", s.chorusMemory)}`;
+    sections.capture = () => `<div class="help-topics"><button id="capture-map" ${track ? "" : "disabled"}>Export lyric map</button><button id="copy-map" ${track ? "" : "disabled"}>Copy lyric map</button><button id="capture-screen-appearance" ${track ? "" : "disabled"}>Save screenshot...</button></div>`;
+    $("#panel-body").innerHTML = sections.appearance();
+    $("#utility-body").innerHTML = panelTab === "appearance" ? "" : sections[panelTab]().replace(/^<h3>[^<]*<\/h3>/, "");
+    $("#utility-title").textContent = sheetTitles[panelTab] || "Afterglow";
+    $("#utility-panel").dataset.sheet = panelTab;
+    $("#utility-body").scrollTop = utilityScroll;
+    $("#utility-transport-slot").hidden = panelTab !== "player";
+  } else {
+    $("#panel-body").innerHTML = (panelTab === "collections" ? livePreview() : "") + sections[panelTab]();
+  }
+  $("#panel-body").scrollTop = 0;
   if ($("#preview-waves")) previewVisual = renderer($("#preview-waves"), $("#preview-graph"), $("#preview-clock"));
   wake();
   if (panelTab === "player") listPlayers();
@@ -651,7 +700,7 @@ async function listAudio() {
       ? streams
           .map(
             (s) =>
-              `<button class="list-row" data-audio="${s.index}" data-audio-binary="${e(s.binary)}"><strong>${e(s.name)}</strong><span>${e(s.binary)} ${s.index === audioIndex ? "· Selected" : ""}</span></button>`,
+              `<button class="list-row" data-audio="${s.index}" data-audio-binary="${e(s.binary)}"><strong>${e(s.name)}</strong><span>${e(s.binary)} ${s.index === audioIndex ? (captureActive ? "Connected" : "Selected") : ""}</span></button>`,
           )
           .join("")
       : "<p>No active audio streams. Start playback, then refresh.</p>";
@@ -747,6 +796,7 @@ async function action(id) {
       notice(isWindows ? "Global shortcuts enabled for this session." : "Complete shortcut setup in your desktop’s permission dialog.");
       return;
     case "controls":
+      return openPanel();
     case "connect":
       return openPanel("player");
     case "fullscreen": {
@@ -765,8 +815,15 @@ async function action(id) {
       return toggleDesktop();
     case "demo":
     case "try-demo":
-      $("#panel").close();
+      closePanels();
       return startDemo();
+    case "appearance-help":
+      return openPanel("help");
+    case "done-utility":
+    case "close-utility":
+      $("#utility-panel").close();
+      return;
+    case "appearance-collections":
     case "save-song":
       return openPanel("collections");
     case "dismiss-notice":
@@ -776,7 +833,7 @@ async function action(id) {
       return openPanel("audio");
     case "done-panel":
     case "close-panel":
-      $("#panel").close();
+      closePanels();
       return syncCapture();
     case "refresh-players":
       return listPlayers();
@@ -806,7 +863,7 @@ async function action(id) {
       draft.wallpaper = null;
       library.settings.wallpaper = null;
       persist();
-      return;
+      return renderPanel();
     case "save-scene":
       if (track) {
         library.scenes[key] = snapshotAppearance(effective());
@@ -833,6 +890,7 @@ async function action(id) {
       saveColor(library, effective().color, $("#saved-color-name").value);
       persist();
       return renderPanel();
+    case "capture-screen-appearance":
     case "capture-screen":
       return captureMap(false, true);
     case "capture-map":
@@ -847,7 +905,7 @@ async function action(id) {
         id: crypto.randomUUID(),
         name,
         color: null,
-        songs: [],
+        songs: isWindows && panelTab === "collections" && track ? [{ key, track: { title: track.title, artist: track.artist, album: track.album, duration: track.duration } }] : [],
       });
       persist();
       return renderPanel();
@@ -880,17 +938,14 @@ $("#app").addEventListener("click", (event) => {
   Promise.resolve()
     .then(async () => {
       if (button.dataset.transport) return transport(button.dataset.transport);
-      if (button.dataset.tab) {
-        panelTab = button.dataset.tab;
-        return renderPanel();
-      }
+      if (button.dataset.tab) return openPanel(button.dataset.tab);
       if (button.dataset.bus) {
         selectionGeneration++;
         demo = false;
         selectedBus = button.dataset.bus;
         library.playerBus = selectedBus;
         persist();
-        $("#panel").close();
+        closePanels();
         await selectTrack(null);
         return refreshPlayers();
       }
@@ -903,6 +958,23 @@ $("#app").addEventListener("click", (event) => {
         await syncCapture();
         updateAudioStatus();
         return listAudio();
+      }
+      if (button.dataset.colorMode) {
+        const album = button.dataset.colorMode === "album";
+        const active = colorCollection(library, key);
+        const currentAlbum = active?.color === "album" || (!active?.color && effective().albumColor);
+        if (album === currentAlbum) return;
+        const source = active?.color ? active.id : "default";
+        if (album) manualLyricColors.set(source, active?.color && active.color !== "album" ? active.color : library.settings.tint);
+        const manual = manualLyricColors.get(source) || library.settings.tint;
+        if (active?.color) active.color = album ? "album" : manual;
+        else {
+          draft.albumColor = album;
+          library.settings.albumColor = album;
+          if (!album) { draft.tint = manual; library.settings.tint = manual; }
+        }
+        persist();
+        return renderPanel();
       }
       if (button.dataset.lyricColor) {
         const color = button.dataset.lyricColor;
@@ -1001,10 +1073,23 @@ $("#app").addEventListener("click", (event) => {
     })
     .catch(report);
 });
-$("#panel-body").addEventListener("input", (event) => {
+$("#app").addEventListener("input", (event) => {
   const input = event.target;
   try {
-    if (input.id === "beat-sync") { setBeatEnabled(input.checked).catch(report); return; }
+    if (["beat-sync", "utility-beat-sync"].includes(input.id)) { setBeatEnabled(input.checked).catch(report); return; }
+    if (input.dataset.membership) {
+      const collection = library.collections.find(c => c.id === input.dataset.membership);
+      if (!track || !collection) return;
+      if (input.checked && !collection.songs.some(song => song.key === key)) collection.songs.push({ key, track: { title: track.title, artist: track.artist, album: track.album, duration: track.duration } });
+      else if (!input.checked) {
+        collection.songs = collection.songs.filter(song => song.key !== key);
+        if (library.colorSource[key] === collection.id) delete library.colorSource[key];
+      }
+      persist();
+      renderPanel();
+      document.querySelector(`[data-membership="${CSS.escape(input.dataset.membership)}"]`)?.focus({ preventScroll: true });
+      return;
+    }
     if (input.dataset.setting) {
       const name = input.dataset.setting;
       let value =
@@ -1037,6 +1122,12 @@ $("#panel-body").addEventListener("input", (event) => {
         if (albumToggle) albumToggle.checked = false;
       }
       persist();
+      if (name === "opacity" && $("#opacity-value")) $("#opacity-value").value = `${Math.round(value * 100)}%`;
+      if (name === "waveAmplitude" && $("#wave-amplitude-value")) $("#wave-amplitude-value").value = `${value}%`;
+      if (name === "lyricLayout") {
+        renderPanel();
+        document.querySelector(`[data-setting="lyricLayout"][value="${value}"]`)?.focus({ preventScroll: true });
+      }
     }
     if (input.id === "timing") {
       library.timing[key] = Number(input.value);
@@ -1090,13 +1181,14 @@ $("#panel-body").addEventListener("input", (event) => {
     report(err);
   }
 });
-$("#panel-body").addEventListener("change", (event) => {
+$("#app").addEventListener("change", (event) => {
   const input = event.target;
   if (event.isComposing) return;
   if (input.dataset.colorName !== undefined) {
     const name = input.value.trim();
     if (!name || [...name].length > 40) { input.setAttribute("aria-invalid", "true"); report("Use a color name of 1–40 characters."); return; }
     library.colors[Number(input.dataset.colorName)].name = name;
+    document.querySelectorAll(`[data-color="${Number(input.dataset.colorName)}"]`).forEach(button => { button.textContent = name; button.title = name; });
     input.removeAttribute("aria-invalid"); persist(); return;
   }
   if (!input.dataset.rename) return;
@@ -1151,6 +1243,7 @@ $("#wallpaper-file").addEventListener("change", async (event) => {
     draft.wallpaper = canvas.toDataURL("image/jpeg", 0.8);
     library.settings.wallpaper = draft.wallpaper;
     persist();
+    if ($("#panel").open && panelTab === "appearance") renderPanel();
     notice("Wallpaper copied into your local library.");
   } catch (err) {
     report(err);
@@ -1159,6 +1252,19 @@ $("#wallpaper-file").addEventListener("change", async (event) => {
 $("#seek").addEventListener("change", (event) =>
   transport("seek", Number(event.target.value)),
 );
+$("#utility-panel").addEventListener("close", () => {
+  if (!isWindows) return;
+  panelTab = "appearance";
+  if ($("#panel").open) {
+    renderPanel();
+    placeNotice();
+    const trigger = document.getElementById(utilityReturnFocus);
+    (trigger || $("#close-panel")).focus({ preventScroll: true });
+  }
+});
+document.addEventListener("toggle", event => {
+  if (event.target.id === "clock-customization") $("#customize-clock")?.setAttribute("aria-expanded", String(event.newState === "open"));
+}, true);
 $("#panel").addEventListener("close", () => {
   previewVisual?.dispose(); previewVisual = null;
   placeNotice();
@@ -1277,7 +1383,7 @@ async function dispatchAction(action) {
 function tick(now) {
   const animate =
     sample?.playing &&
-    (effective().motion || captureActive) &&
+    (isWindows || effective().motion || captureActive) &&
     (desktop || !document.hidden) &&
     !sleeping;
   scheduledTimer = setTimeout(
@@ -1291,7 +1397,9 @@ function tick(now) {
   const settings = effective();
   if ($("#panel").open) updatePanelTint(settings.color);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const interval = sample?.playing && (settings.motion || captureActive) ? (onBattery ? 66 : 33) : 200;
+  const interval = isWindows && sample?.playing
+    ? (onBattery ? 30 : 15)
+    : sample?.playing && (settings.motion || captureActive) ? (onBattery ? 66 : 33) : 200;
   if (now - lastDraw < interval) return;
   lastDraw = now;
   const position = positionAt(sample, now);
@@ -1304,7 +1412,7 @@ function tick(now) {
     };
     trackUI();
   }
-  lastLine = resolveLine(
+  lastLine = (isWindows ? resolveWindowsScene : resolveLine)(
     documentLyrics?.lines || [],
     position - (library.timing[key] || 0),
     settings.estimatedWords,
@@ -1315,7 +1423,7 @@ function tick(now) {
   const signature = [
     key,
     lastLine.index,
-    lastLine.active,
+    lastLine.active, lastLine.pageStart, lastLine.held,
     ...(isWindows ? [!!sample?.playing, beatEnabled] : []),
     revision,
     albumColor,
@@ -1345,6 +1453,8 @@ function tick(now) {
     previewVisual.draw(now, { settings, line: lastLine, playing: !!sample?.playing, audio: liveAudio, beat, beatEnabled, track });
     lastPreviewDraw = now;
     lastPreviewSignature = signature;
+    const previewLabel = $(".live-preview .preview-label");
+    if (previewLabel) previewLabel.textContent = !track ? "PREVIEW" : sample?.playing ? "LIVE PREVIEW" : "PAUSED PREVIEW";
     $("#preview-status").textContent = track ? `Current song · ${sample?.playing ? "Live" : "Paused"} preview` : "Connect a song to preview its lyrics.";
   }
   // Untimed text stays in the explicit lyric library, never masquerading as a synced graph.

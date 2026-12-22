@@ -12,6 +12,8 @@ export function renderer(canvas, graph, clock) {
     last = 0,
     key = "",
     lastClock = "",
+    traceState = null,
+    highlightState = null,
     energy = 0,
     wallpaper = null,
     wallpaperURL = null;
@@ -28,6 +30,19 @@ export function renderer(canvas, graph, clock) {
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   resize();
+  let disposed = false;
+  document.fonts?.ready.then(() => {
+    if (!disposed) { key = ""; invalidation++; }
+  });
+  function measureWord(word, size) {
+    ctx.save();
+    ctx.font = `500 ${size}px Manrope,system-ui,sans-serif`;
+    const metrics = ctx.measureText(word);
+    ctx.restore();
+    return { width: metrics.width,
+      ascent: Math.max(metrics.fontBoundingBoxAscent || size, metrics.actualBoundingBoxAscent || 0),
+      descent: Math.max(size * .25, metrics.fontBoundingBoxDescent || 0, metrics.actualBoundingBoxDescent || 0) };
+  }
   function draw(now, { settings, line, playing, audio, track, beat, beatEnabled }) {
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
     last = now;
@@ -77,9 +92,11 @@ export function renderer(canvas, graph, clock) {
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, w, h);
     const waveMode = isWindows ? windowsWaveMode(playing, line.words, beatEnabled, beat) : null;
+    const fade = settings.motion && !reduced;
+    const waveOpacity = fade ? (line.waveOpacity ?? 1) : 1;
     const pulse = waveMode === "beat" ? beat.pulse : .64;
     const mesh = isWindows
-      ? (waveMode ? windowsWaves(w, h, waveMode === "beat" ? beat.bands : [], pulse, settings.motion && !reduced, now) : [])
+      ? (waveMode ? windowsWaves(w, h, waveMode === "beat" ? beat.bands : [], pulse, settings.motion && !reduced, now, (settings.waveAmplitude ?? 100) / 100) : [])
       : ribbonMesh({
       width: w,
       height: h,
@@ -99,7 +116,7 @@ export function renderer(canvas, graph, clock) {
         j ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
       });
       ctx.globalAlpha = isWindows
-        ? Math.min(1, pulse * 2) * (i === 8 ? .92 : .22 + (i % 4) * .08)
+        ? waveOpacity * Math.min(1, pulse * 2) * (i === 8 ? .92 : .22 + (i % 4) * .08)
         : (line.words.length ? .18 : .6) * (i === 8 ? 1 : .45);
       ctx.lineWidth = i === 8 ? (isWindows ? 1.7 : 1.4) : .75;
       ctx.shadowBlur = isWindows && i === 8 ? 5 : 0;
@@ -109,35 +126,60 @@ export function renderer(canvas, graph, clock) {
     ctx.globalAlpha = 1;
     const nextKey = JSON.stringify([
       line.words,
-      line.active,
+      line.active, line.held,
       settings.fontSize,
       settings.marker,
       settings.emoji,
       Math.round(graph.clientWidth),
+      Math.round(graph.clientHeight),
+      track?.title, track?.artist, track?.album, line.index,
+      settings.motion, settings.estimatedWords, line.exact,
       settings.chorusMemory,
+      settings.lyricLayout,
+      line.patternOccurrence,
+      line.songOpening,
+      playing && !reduced,
       line.layoutSeed,
       line.pageStart,
     ]);
     if (nextKey !== key) {
       key = nextKey;
+      const layout = settings.lyricLayout || "classic";
+      const pageIdentity = line.index * 31 + (line.pageStart || 0);
+      const page = JSON.stringify([track?.title,track?.artist,track?.album,line.index,line.pageStart,line.words,line.patternOccurrence,graph.clientWidth,graph.clientHeight,layout]);
+      const sameTrace = traceState?.page === page && layout === "constellation";
+      const traceProgress = line.active >= 0 ? line.active : sameTrace ? traceState.index : 0;
+      const animate = playing && settings.motion && !reduced;
+      const traceFrom = sameTrace && traceState.playing && animate && traceProgress === traceState.index + 1 ? traceState.index : null;
+      const previousActive = highlightState?.page === page && highlightState.playing && animate ? highlightState.active : null;
+      const enteringPage = highlightState?.page !== page;
       graph.innerHTML = line.words.length
         ? graphSvgMarkup(line.words, {
-            arrangementSeed: settings.chorusMemory ? (line.layoutSeed ?? line.index * 31) : (line.index * 31 + (line.pageStart || 0)),
+            arrangementSeed: settings.chorusMemory ? (line.layoutSeed ?? pageIdentity) : null,
+            layout, occurrence: line.patternOccurrence || 0, pageIdentity,
+            songOpening: line.songOpening || "", traceProgress, traceFrom,
+            measureWord, previousActive, transitionSeconds: line.transitionSeconds,
             fontSize: settings.fontSize,
             active: line.active,
-            lineFocus: line.active < 0,
+            lineFocus: line.active < 0 && !line.held && !line.exact && !settings.estimatedWords,
             height: Math.max(
               300,
               (1000 * graph.clientHeight) / Math.max(1, graph.clientWidth),
             ),
-            renderWidth: graph.clientWidth,
+            renderWidth: canvas.id === "preview-waves" ? 640 : graph.clientWidth,
             diamondScale: isWindows ? .65 : 1,
           })
         : "";
+      if (isWindows && enteringPage && animate && line.words.length && !line.held) {
+        graph.firstElementChild.animate([{ opacity: .65 }, { opacity: 1 }], { duration: Math.min(70, (line.transitionSeconds ?? .18) * 1000), easing: "ease-out" });
+      }
+      traceState = line.words.length && layout === "constellation" ? {page,index:traceProgress,playing} : null;
+      highlightState = line.words.length ? {page,active:line.active,playing} : null;
       graph.setAttribute("aria-label", line.words.join(" "));
     }
     graph.style.color = settings.color;
-    graph.dataset.marker = settings.marker;
+    graph.dataset.layout = settings.lyricLayout || "classic";
+    graph.dataset.marker = settings.lyricLayout === "constellation" ? "star" : settings.marker;
     graph.querySelectorAll(".ag-marker-sparkle").forEach((node) => {
       node.textContent = settings.emoji || "✨";
     });
@@ -177,13 +219,14 @@ export function renderer(canvas, graph, clock) {
   }
   return {
     draw,
-    dispose() { observer.disconnect(); },
+    dispose() { disposed = true; observer.disconnect(); },
     get revision() {
       return invalidation;
     },
     async drawMap(track, line, color, screenshot = false) {
       const frozen = graph.querySelector("svg")?.cloneNode(true);
       if (frozen) {
+        frozen.querySelectorAll("animate, animateTransform").forEach(node => node.remove());
         frozen.setAttribute("xmlns", "http://www.w3.org/2000/svg");
         frozen.setAttribute("width", screenshot ? String(graph.clientWidth) : "1600");
         frozen.setAttribute("height", screenshot ? String(graph.clientHeight) : "700");

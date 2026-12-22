@@ -1,3 +1,15 @@
+export const audioPlayerKey = (player) => String(player?.bus || player?.identity || "").toLowerCase().slice(0, 255);
+export const audioBinaryName = (value) => String(value || "").split(/[\\/]/).at(-1).toLowerCase();
+// Remember an executable, never a PID/session index: those change after relaunch.
+export function rememberAudioSource(library, player, source) {
+  const key = audioPlayerKey(player), binary = audioBinaryName(source);
+  if (!key || !binary) return false;
+  library.audioSources ||= {};
+  if (library.audioSources[key] === binary) return false;
+  if (!(key in library.audioSources) && Object.keys(library.audioSources).length >= 128) delete library.audioSources[Object.keys(library.audioSources)[0]];
+  library.audioSources[key] = binary;
+  return true;
+}
 // Never infer a Windows PID from a media-session identity, or choose a whole browser.
 export function matchingAudioStream(streams, player, preferredBinary = null) {
   const binary = (value) => String(value || "").split(/[\\/]/).at(-1).toLowerCase();

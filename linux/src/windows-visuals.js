@@ -61,7 +61,7 @@ export function createWindowsBeat() {
       for (let i = 0; i < energy.length; i++) {
         const rise = energy[i] - previous[i];
         const aboveFloor = energy[i] - floor[i];
-        if (energy[i] >= .035 && rise > .012 && aboveFloor > .018)
+        if (energy[i] >= .025 && rise > .008 && aboveFloor > .012)
           attack = Math.max(attack, Math.min(rise * 5, aboveFloor * 3));
         floor[i] += aboveFloor * (aboveFloor > 0 ? .25 : .12);
       }
@@ -86,9 +86,10 @@ export function windowsWaveMode(playing, words, beatEnabled, beat) {
   return beat ? "beat" : null;
 }
 
-export function windowsWaves(width, height, bands, pulse, animate, now) {
-  if (pulse <= 0) return [];
-  const amplitude = Math.min(height * .15, width * .12, 158) * pulse;
+export function windowsWaves(width, height, bands, pulse, animate, now, gain = 1) {
+  if (!Number.isFinite(pulse) || pulse <= 0) return [];
+  const scale = Number.isFinite(gain) ? Math.max(.5, Math.min(2.5, gain)) : 1;
+  const amplitude = Math.min(height * .4, Math.min(height * .15, width * .12, 158) * Math.min(1, pulse) * scale);
   const bass = bands.slice(0, 8).reduce((sum, value) => sum + value, 0);
   const treble = bands.slice(16).reduce((sum, value) => sum + value, 0);
   // Shorten the overtone wavelength as the spectral balance rises, while

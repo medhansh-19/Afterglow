@@ -193,8 +193,8 @@ public static class AfterglowSmokeWindow {
   Wait-Until { (Test-Path $log) -and (Get-Content $log -Raw).Contains('ui-ready') } 'WebView2 did not report native UI readiness.'
   Invoke-Button 'Try the silent demo'
   Wait-Until { (Get-Content $log -Raw).Contains('lyrics:demo') } 'Native UI did not invoke packaged lyric service.'
-  Invoke-Button 'Controls'
   Invoke-Button 'Appearance'
+  Invoke-Button 'Customize…'
   # Change a native accessible range twice: the second save exercises replace-existing semantics.
   $root = [System.Windows.Automation.AutomationElement]::FromHandle($application.MainWindowHandle)
   $sliderCondition = [System.Windows.Automation.AndCondition]::new(
@@ -247,8 +247,8 @@ public static class AfterglowSmokeWindow {
   $application = Start-Process -FilePath $AppPath -PassThru
   Wait-Until { $application.Refresh(); $application.MainWindowHandle -ne [IntPtr]::Zero } 'Restarted native main window did not appear.'
   Wait-Until { @((Get-Content $log) | Where-Object { $_ -eq 'ui-ready' }).Count -gt $readyCount } 'Restarted WebView2 did not become ready.'
-  Invoke-Button 'Controls'
   Invoke-Button 'Appearance'
+  Invoke-Button 'Customize…'
   $root = [System.Windows.Automation.AutomationElement]::FromHandle($application.MainWindowHandle)
   $reloaded = $null
   for ($attempt = 0; $attempt -lt 65 -and $null -eq $reloaded; $attempt++) {
@@ -279,7 +279,9 @@ public static class AfterglowSmokeWindow {
       return $green
     }
     [AfterglowSmokeWindow]::SetForegroundWindow($application.MainWindowHandle) | Out-Null
+    # Dismiss the clock popover and its parent Appearance dialog.
     [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+    if (Find-Button 'Close controls') { Invoke-Button 'Close controls' }
     # Hosted CI has no supported interactive shell. Keep this explicitly a
     # native fixture test instead of racing a partially initialized Explorer.
     $hostedFixture = $env:GITHUB_ACTIONS -eq 'true'
@@ -306,7 +308,7 @@ public static class AfterglowSmokeWindow {
     Invoke-Button 'Try the silent demo'
     Wait-Until { @((Get-Content $log) | Where-Object { $_ -eq 'lyrics:demo' }).Count -gt $demoCount } 'Desktop demo did not load.'
     $baselinePixels = Capture-DesktopSignal
-    Invoke-Button 'Controls'
+    Invoke-Button 'Appearance'
     [System.Windows.Forms.SendKeys]::SendWait('^+d')
     Wait-Until { [AfterglowSmokeWindow]::WallpaperParent($application.Id) -ne 0 } 'Wallpaper parent was never attached.' 45
     $selectedParent = [AfterglowSmokeWindow]::WallpaperParent($application.Id)
@@ -333,7 +335,7 @@ public static class AfterglowSmokeWindow {
     Wait-Until { [AfterglowSmokeWindow]::IsWindowVisible($application.MainWindowHandle) } 'Tray-style restore did not show controls over the wallpaper.'
     # Desktop was entered from Controls; its dialog remains open on restore.
     Invoke-Button 'Close controls'
-    Invoke-Button 'Controls'
+    Invoke-Button 'Appearance'
     if ([AfterglowSmokeWindow]::ValidateDesktop($application.Id) -ne '') { throw 'Opening Controls removed the desktop wallpaper.' }
     [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
     $readyCount = @((Get-Content $log) | Where-Object { $_ -eq 'desktop-ready' }).Count

@@ -1,0 +1,15 @@
+import { escape as e } from './domain';
+
+export const sheetTitles = { player: 'Your music player', audio: 'Beat sync', collections: 'Save to a collection', help: 'A little help', lyrics: 'Lyrics & timing', cards: 'Lyric cards', advanced: 'More appearance settings', 'collection-manager': 'Manage collections', capture: 'Capture & export' };
+
+export function collectionPicker(library, track, key) {
+  return `<p>${track ? `Keep ${e(track.title)} in the collections you love.` : 'Play a song to save it to a collection.'}</p><div class="collection-picker">${library.collections.map(c => `<label class="collection-choice"><span><strong>${e(c.name)}</strong><small>${c.songs.length} ${c.songs.length === 1 ? 'song' : 'songs'}</small></span><input type="checkbox" data-membership="${e(c.id)}" aria-label="Save to ${e(c.name)}" ${c.songs.some(song => song.key === key) ? 'checked' : ''} ${track ? '' : 'disabled'}></label>`).join('')}</div><div class="inline-form"><input id="collection-name" aria-label="New collection name" placeholder="New collection" maxlength="40"><button id="new-collection">Create</button></div>`;
+}
+
+export function audioGuide({ track, demo, enabled }) {
+  return `<p>Choose the player you’re listening to. Afterglow will remember it for next time.</p><label class="toggle"><span>Beat sync</span><input id="utility-beat-sync" type="checkbox" role="switch" ${enabled ? 'checked' : ''} ${!track || demo ? 'disabled' : ''}></label><p class="sheet-status" id="audio-guide-status" role="status"></p><div id="audio-list" class="list">Looking for player audio…</div><button id="refresh-audio" class="quiet-button">Refresh players</button><p class="sheet-note">Start a song if your player isn’t listed. Only the chosen player’s audio is analyzed on this computer. No microphone capture or recordings.</p>`;
+}
+
+export function helpSheet() {
+  return `<p>Start music in Spotify, Apple Music, or another Windows player. Open Appearance with <kbd>Ctrl K</kbd>.</p><div class="help-topics"><button data-tab="player">Connect or change your player</button><button data-tab="audio">Change the beat-sync audio source</button><button data-tab="collection-manager">Manage your collections</button></div><p>Beat sync remembers your choice, even after you reopen Afterglow. Turn it on to reconnect; if the player changes or is unavailable, a small guide will help.</p><details class="other-tools"><summary>Other tools & shortcuts</summary><div class="help-topics"><button data-tab="lyrics">Lyrics & timing</button><button data-tab="cards">Lyric cards</button><button data-tab="advanced">More appearance settings</button><button data-tab="capture">Capture & export</button></div><p><kbd>Ctrl Shift D</kbd> Desktop · <kbd>Ctrl Shift F</kbd> Focus · <kbd>Ctrl Shift A</kbd> Appearance</p><button id="enable-shortcuts">Enable global shortcuts</button><button id="disable-shortcuts">Disable global shortcuts</button></details><p class="sheet-note">Your saved scenes, colors and collections stay on this computer. Song metadata goes only to enabled lyric providers.</p>`;
+}

@@ -86,7 +86,9 @@ try {
         $start.RedirectStandardInput = $true
         $start.RedirectStandardOutput = $true
         $start.RedirectStandardError = $true
-        $start.StandardInputEncoding = [Text.UTF8Encoding]::new($false)
+        if ($start.PSObject.Properties.Name -contains 'StandardInputEncoding') {
+            $start.StandardInputEncoding = [Text.UTF8Encoding]::new($false)
+        }
         $start.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
         $child = [Diagnostics.Process]::Start($start)
         $output = $child.StandardOutput.ReadToEndAsync()

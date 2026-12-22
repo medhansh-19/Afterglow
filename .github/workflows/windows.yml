@@ -41,6 +41,8 @@ jobs:
           python windows/tests/ui.py
           python windows/tests/regressions-ui.py
           python windows/tests/desktop-ui.py
+          python windows/tests/layout-ui.py
+          python windows/tests/layout-rendering-ui.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,7 +1,8 @@
-import { defaults, positionAt, resolveLine } from "./domain.js";
+import { defaults, positionAt, resolveLine, resolveWindowsScene } from "./domain.js";
 
 // Each wallpaper has its own clock. Hidden-window timers never drive its words or audio.
-export function createDesktopState() {
+export function createDesktopState(windows = false) {
+  const resolveScene = windows ? resolveWindowsScene : resolveLine;
   let state = { settings: { ...defaults, color: defaults.tint }, lyrics: [], line: { words: [], active: -1, index: -1 }, track: null, sample: null, playing: false, audioActive: false, sleeping: false, onBattery: false };
   let received = -Infinity, audioAt = -Infinity, audio = { level: 0, bands: [] };
   return {
@@ -27,7 +28,7 @@ export function createDesktopState() {
       const playing = fresh && state.playing && !state.sleeping;
       const sample = state.sample ? { ...state.sample, playing: state.playing && !state.sleeping && state.sample.playing } : null;
       const position = positionAt(sample, Math.min(now, received + 15000));
-      const line = state.sample ? resolveLine(state.lyrics, position - (state.timing || 0), state.settings.estimatedWords, state.track?.duration || 120) : state.line;
+      const line = state.sample ? resolveScene(state.lyrics, position - (state.timing || 0), state.settings.estimatedWords, state.track?.duration || 120) : state.line;
       return { ...state, position, line, playing, audio: playing && state.audioActive && now - audioAt < 300 ? audio : { level: 0, bands: [] } };
     },
   };

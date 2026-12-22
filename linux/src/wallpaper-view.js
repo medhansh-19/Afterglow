@@ -10,7 +10,7 @@ document.body.classList.add("desktop-mode");
 document.body.classList.toggle("windows-app", isWindows);
 document.body.innerHTML = `<main class="stage"><canvas id="waves" aria-hidden="true"></canvas><div id="clock" class="clock"></div><div id="graph" class="graph" role="img"></div>${listeningFooter({ interactive: false })}</main>`;
 const visual = renderer(document.querySelector("#waves"), document.querySelector("#graph"), document.querySelector("#clock"));
-const timeline = createDesktopState();
+const timeline = createDesktopState(isWindows);
 const beatDetector = createWindowsBeat();
 let timer = 0, frame = 0, lastDraw = -Infinity, dirty = true, receivedState = false, presented = false;
 function wake() {
@@ -56,7 +56,7 @@ function draw(now) {
   const state = timeline.frame(now);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const animated = state.playing && (state.settings.motion || state.audioActive) && !reduced;
-  const interval = animated ? (state.onBattery ? 50 : 1000 / 30) : state.playing ? 100 : 1000;
+  const interval = isWindows && state.playing ? (state.onBattery ? 30 : 15) : animated ? (state.onBattery ? 50 : 1000 / 30) : state.playing ? 100 : 1000;
   if (!state.sleeping && (now - lastDraw >= interval || (dirty && !state.playing))) {
     visual.draw(now, { ...state, beat: state.audioActive ? beatDetector.frame(now) : null });
     updateFooter(document, state.track, state.position);
@@ -71,6 +71,6 @@ function draw(now) {
       }).catch(() => { presented = false; });
     }
   }
-  timer = setTimeout(() => { frame = requestAnimationFrame(draw); }, animated ? 0 : interval);
+  timer = setTimeout(() => { frame = requestAnimationFrame(draw); }, animated || (isWindows && state.playing) ? 0 : interval);
 }
 wake();

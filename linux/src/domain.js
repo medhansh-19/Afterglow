@@ -29,6 +29,8 @@ export const defaults = {
   date: false,
   clockSize: 100,
   motion: true,
+  waveAmplitude: 100,
+  lyricLayout: "classic",
   estimatedWords: true,
   chorusMemory: true,
   fontSize: 38,
@@ -51,6 +53,7 @@ export function newLibrary() {
   return {
     version: 1,
     playerBus: null,
+    audioSources: {},
     settings: { ...defaults },
     scenes: {},
     timing: {},
@@ -96,6 +99,8 @@ function validSettings(settings) {
       return typeof v === "boolean";
     if (k === "tint" || k === "clockColor") return hex(v);
     if (k === "opacity") return finite(v, 0, 1);
+    if (k === "waveAmplitude") return finite(v, 50, 250);
+    if (k === "lyricLayout") return ["classic", "random", "constellation"].includes(v);
     if (k === "fontSize") return finite(v, 22, 60);
     if (k === "clockSize") return finite(v, 60, 180);
     if (k === "clockStyle")
@@ -158,6 +163,11 @@ export function readLibrary(value) {
   if (value.version !== undefined && value.version !== 1)
     throw Error("This library was made by a newer version of Afterglow.");
   const base = newLibrary();
+  if (value.audioSources !== undefined) {
+    if (!record(value.audioSources) || Object.keys(value.audioSources).length > 128 ||
+      !Object.entries(value.audioSources).every(([key, binary]) => key.length > 0 && key.length <= 255 && typeof binary === "string" && /^[^\\/:*?"<>|\x00-\x1f]{1,255}$/.test(binary))) invalid();
+    base.audioSources = { ...value.audioSources };
+  }
   if (value.playerBus !== undefined) {
     if (
       value.playerBus !== null &&
@@ -267,6 +277,7 @@ export function positionAt(sample, now) {
 }
 const preparedLines = new WeakMap();
 const preparedChoruses = new WeakMap();
+const preparedPatterns = new WeakMap();
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const characterCount = (text) => [...graphemes.segment(text)].length;
 const vocal = (line) => /[\p{L}\p{N}]/u.test(line.text) &&
@@ -325,20 +336,59 @@ function chorusLines(lines) {
   preparedChoruses.set(lines, canonical);
   return canonical;
 }
-export function resolveLine(lines, time, estimated = true, duration = 0, pageSize = 24) {
-  const empty = { index: -1, words: [], active: -1 };
-  if (!Number.isFinite(time) || time < 0 || (duration > 0 && time >= duration)) return empty;
+function displayEnd(lines, index, duration) {
+  const line = lines[index];
+  const nextTime = lines[index + 1]?.time ?? (duration > 0 ? duration : line.time + 5);
+  let end = Math.min(nextTime, line.end ?? nextTime);
+  if (!line.words?.length && end - line.time > 30 && line.text.trim().split(/\s+/u).length <= 24)
+    end = Math.min(end, line.time + Math.min(16, Math.max(8, line.text.trim().split(/\s+/u).length * .8)));
+  return end;
+}
+
+// Resolve the whole break from the media clock so seeking gives the same scene.
+export function resolveWindowsScene(lines, time, estimated, duration) {
+  const scene = resolveLine(lines, time, estimated, duration);
+  if (scene.words.length) {
+    const line = lines[scene.index];
+    const end = displayEnd(lines, scene.index, duration);
+    const nextWord = line.words?.find(word => word.time > time);
+    const remaining = Math.min(end, nextWord?.time ?? end) - time;
+    const average = (end - line.time) / prepareLine(line).tokens.length;
+    scene.transitionSeconds = Math.min(.18, remaining * .8, average * .8);
+    return scene;
+  }
+  if (!lines.length || !Number.isFinite(time)) return scene;
+  if (duration > 0 && time >= duration) return { ...scene, waveOpacity: 0 };
+  let next = firstLineAfter(lines, time);
+  let previous = next - 1;
+  while (previous >= 0 && !vocal(lines[previous])) previous--;
+  while (next < lines.length && !vocal(lines[next])) next++;
+  const start = previous < 0 ? 0 : displayEnd(lines, previous, duration);
+  const stop = lines[next]?.time ?? (duration || Infinity);
+  if (previous >= 0 && next < lines.length && stop - start < 1 - 1e-9) {
+    const held = resolveLine(lines, start - .000001, estimated, duration);
+    if (held.index === previous) return { ...held, active: -1, held: true };
+    return { ...scene, waveOpacity: 0 };
+  }
+  const progress = Math.max(0, Math.min(1, (time - start) / .18, (stop - time) / .18));
+  return { ...scene, waveOpacity: progress * progress * (3 - 2 * progress) };
+}
+
+function firstLineAfter(lines, time) {
   let low = 0, high = lines.length;
   while (low < high) {
     const mid = (low + high) >> 1;
     if (lines[mid].time <= time) low = mid + 1; else high = mid;
   }
-  const index = low - 1, line = lines[index];
+  return low;
+}
+
+export function resolveLine(lines, time, estimated = true, duration = 0, pageSize = 24) {
+  const empty = { index: -1, words: [], active: -1 };
+  if (!Number.isFinite(time) || time < 0 || (duration > 0 && time >= duration)) return empty;
+  const index = firstLineAfter(lines, time) - 1, line = lines[index];
   if (!line || !vocal(line)) return empty;
-  const nextTime = lines[index + 1]?.time ?? (duration > 0 ? duration : line.time + 5);
-  let end = Math.min(nextTime, line.end ?? nextTime);
-  if (!line.words?.length && end - line.time > 30 && line.text.trim().split(/\s+/u).length <= 24)
-    end = Math.min(end, line.time + Math.min(16, Math.max(8, line.text.trim().split(/\s+/u).length * .8)));
+  const end = displayEnd(lines, index, duration);
   if (time >= end) return empty;
   const prepared = prepareLine(line), { tokens, original, groups, weights } = prepared;
   if (!tokens.length) return empty;
@@ -367,7 +417,26 @@ export function resolveLine(lines, time, estimated = true, duration = 0, pageSiz
   if (anchor < 0) anchor = weighted((time - line.time) / Math.max(.1, end - line.time));
   const capacity = Math.max(1, Math.floor(pageSize)), pageStart = Math.floor(Math.min(tokens.length - 1, Math.max(0, anchor)) / capacity) * capacity;
   return { index, words: tokens.slice(pageStart, pageStart + capacity), active: active < 0 ? -1 : active - pageStart, exact: !!line.words?.length,
-    pageStart, layoutSeed: chorusLines(lines)[index] * 31 + pageStart };
+    pageStart, layoutSeed: chorusLines(lines)[index] * 31 + pageStart,
+    patternOccurrence: patternOccurrence(lines, index, pageStart, capacity), songOpening: lines[0]?.text || "" };
+}
+
+function patternOccurrence(lines, index, pageStart, capacity) {
+  if (!preparedPatterns.has(lines)) preparedPatterns.set(lines, new Map());
+  const cache = preparedPatterns.get(lines);
+  if (!cache.has(capacity)) {
+    const counts = new Map();
+    cache.set(capacity, lines.map(line => {
+      if (!vocal(line)) return [];
+      const count = prepareLine(line).tokens.length, ordinals = [];
+      for (let start = 0; start < count; start += capacity) {
+        const size = Math.min(capacity, count - start), ordinal = counts.get(size) || 0;
+        ordinals.push(ordinal); counts.set(size, ordinal + 1);
+      }
+      return ordinals;
+    }));
+  }
+  return cache.get(capacity)[index]?.[Math.floor(pageStart / capacity)] || 0;
 }
 export function colorCollection(library, key) {
   const memberships = library.collections.filter((c) => c.songs.some((s) => s.key === key));

@@ -38,6 +38,13 @@ with sync_playwright() as p:
  page.set_viewport_size({'width':1440,'height':900})
  page.evaluate('''fixture.emit('display-state',{playing:true,audioActive:true,sample:{position:703,duration:1153,rate:1,playing:true},lyrics:[{time:703,end:708,text:'Light comes home',words:[{text:'Light',time:703,end:704},{text:'comes',time:704,end:705},{text:'home',time:705,end:708}]}]})''')
  expect(page.locator('#graph svg')).to_be_visible();before=page.locator('#graph').inner_html()
+ for layout in ['random','constellation','classic']:
+  page.evaluate('(layout)=>fixture.emit("display-state",{settings:{lyricLayout:layout}})',layout)
+  expect(page.locator('#graph')).to_have_attribute('data-layout',layout)
+  if layout=='constellation':
+   expect(page.locator('#graph .constellation-tip')).to_have_count(1)
+   expect(page.locator('#graph .constellation-star')).to_have_count(3)
+ before=page.locator('#graph').inner_html()
  page.evaluate("fixture.emit('audio-frame',{level:.8,bands:Array(32).fill(.8)})")
  page.wait_for_timeout(2200)
  assert page.locator('#graph').inner_html()!=before,'Wallpaper words did not advance independently of main-window events'

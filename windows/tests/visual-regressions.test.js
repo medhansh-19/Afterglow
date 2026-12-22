@@ -4,6 +4,7 @@ import { ribbonMesh } from "../../linux/src/ribbon-mesh.js";
 import { createWindowsBeat, windowsWaveMode, windowsWaves } from "../../linux/src/windows-visuals.js";
 import { appearanceSky } from "../../linux/src/appearance-sky.js";
 import { createNotice } from "../../linux/src/notice.js";
+import { newLibrary, readLibrary, snapshotAppearance } from "../../linux/src/domain.js";
 
 test("waves reach both screen edges and stay within any aspect ratio", () => {
   for (const [width, height] of [[640, 480], [1920, 1080], [3440, 1440], [1080, 1920], [3840, 2160]]) {
@@ -81,4 +82,41 @@ test("Windows displays waves only in lyric gaps and gates synced waves on a beat
   assert.equal(windowsWaveMode(true, [], true, pulse), "beat");
   assert.equal(windowsWaveMode(false, [], false, null), null);
   assert.equal(windowsWaveMode(false, [], true, pulse), null);
+});
+
+test("higher sensitivity catches quieter onsets without inventing beats from silence or steady noise", () => {
+  const detector = createWindowsBeat();
+  const noise = { level: .01, bands: Array(32).fill(.01) };
+  for (let now = 0; now <= 640; now += 40) {
+    detector.receive(now, noise);
+    assert.equal(detector.frame(now), null);
+  }
+  detector.receive(680, { level: .03, bands: Array(32).fill(.03) });
+  assert.ok(detector.frame(680), "A quiet real onset should now trigger a beat");
+  for (let now = 720; now <= 1160; now += 40) detector.receive(now, noise);
+  assert.equal(detector.frame(1160), null);
+  detector.reset();
+  detector.receive(1200, { level: 0, bands: Array(32).fill(0) });
+  assert.equal(detector.frame(1200), null);
+});
+
+test("wave amplitude increases height while every ribbon stays within the viewport", () => {
+  for (const [width, height] of [[640,480],[1920,1080],[3440,1440],[1080,1920]]) {
+    const draw = gain => windowsWaves(width, height, Array(32).fill(.1), 1, false, 0, gain);
+    const peak = mesh => Math.max(...mesh.flat().map(p => Math.abs(p.y - height / 2)));
+    assert.ok(peak(draw(2.5)) > peak(draw(1)) * 2);
+    assert.ok(peak(draw(.5)) < peak(draw(1)));
+    for (const gain of [.5,1,2.5,NaN,Infinity]) assert.ok(draw(gain).flat().every(p => Number.isFinite(p.y) && p.y >= 0 && p.y <= height));
+  }
+});
+
+test("wave amplitude survives library and scene saves, with a safe default for older libraries", () => {
+  const library = newLibrary();
+  library.settings.waveAmplitude = 175;
+  library.scenes.song = snapshotAppearance(library.settings);
+  const restored = readLibrary(JSON.parse(JSON.stringify(library)));
+  assert.equal(restored.settings.waveAmplitude, 175);
+  assert.equal(restored.scenes.song.waveAmplitude, 175);
+  assert.equal(readLibrary({}).settings.waveAmplitude, 100);
+  for (const waveAmplitude of [0,49,251,NaN]) assert.throws(() => readLibrary({settings:{waveAmplitude}}));
 });
