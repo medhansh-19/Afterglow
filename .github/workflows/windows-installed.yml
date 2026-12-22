@@ -1,8 +1,5 @@
 name: Windows installed preview
 on:
-  push:
-    branches: [codex/windows-app, release/windows]
-    paths: [.github/workflows/windows-installed.yml, windows/tests/native-smoke.ps1]
   workflow_dispatch:
     inputs:
       run_id:

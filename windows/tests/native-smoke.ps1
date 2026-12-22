@@ -176,9 +176,12 @@ public static class AfterglowSmokeWindow {
     [AfterglowSmokeWindow]::SetForegroundWindow($application.MainWindowHandle) | Out-Null
     $script:button.SetFocus()
     Start-Sleep -Milliseconds 150
-    if ($desktopFixture) {
-      # The fixture is topmost for deterministic shell discovery; its root must
-      # not intercept pointer input intended for the focused app control.
+    $invoke = $null
+    if ($script:button.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
+      # The topmost desktop fixture can steal keyboard focus after a restore.
+      # Invoke the observed control directly when WebView2 exposes this pattern.
+      $invoke.Invoke()
+    } elseif ($desktopFixture) {
       [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
     } else {
       $bounds = $script:button.Current.BoundingRectangle
