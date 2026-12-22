@@ -22,7 +22,7 @@ fi
 framework="$PWD/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
 [[ -d "$framework" ]] || { echo 'Sparkle framework is missing.' >&2; exit 1; }
 mkdir -p "$app/Contents/Frameworks"
-ditto "$framework" "$app/Contents/Frameworks/Sparkle.framework"
+ditto --norsrc --noextattr "$framework" "$app/Contents/Frameworks/Sparkle.framework"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp .build/checkouts/Yams/LICENSE "$app/Contents/Resources/Yams-LICENSE.txt"
 cp .build/checkouts/Sparkle/LICENSE "$app/Contents/Resources/Sparkle-LICENSE.txt"
